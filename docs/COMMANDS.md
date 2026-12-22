@@ -46,3 +46,16 @@ JARVIS comes without the music, because you can't just give away other people's 
 - "Stop the music"
 
 With **Edit** you change the song, the second it starts, how long it plays, what you say, and when it starts by itself: a double clap, a build that starts or is finished, or game mode. Between your quiet hours only the double clap still makes noise. **New scene** adds your own.
+
+## Flights and the cockpit
+
+- "Track flight KL641", or click a plane on the globe. You see where it came from, the way it still has to go, and when it lands.
+- "Show me the cockpit of KL641", or "Cockpit view" for the plane you picked. "Close the cockpit" brings you back.
+
+In the cockpit you see real satellite pictures and real mountains, with the light of that moment at that place:
+
+- **Live** follows the plane where it is now. Drag to look around.
+- **Fly the route** simulates the rest of the trip and lands on the runway that fits the wind. 10x and 60x speed it up. The real pilots may fly another route or runway.
+- **Hands on** is for you: arrows steer (down pulls the nose up), W is more speed, S is less. Leaves out weather, flaps and traffic, so don't use it for a pilot licence.
+
+Not every flight has a known destination, private and military flights mostly don't.

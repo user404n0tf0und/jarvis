@@ -320,8 +320,150 @@ def _singapore():
 SOURCES = {"tfl": _tfl, "rws": _rws, "caltrans": _caltrans, "finland": _finland, "singapore": _singapore}
 
 
+# The webcam catalogue puts a camera it can't place on the middle of its town. Those get "vague": the HUD says so, and the
+# real spot is looked up in OpenStreetMap (Photon, else Nominatim) the first time somebody comes near. Found = kept for good.
+PLACED = CACHE / "world-cam-places.json"
+CAM_WORDS = set("""webcam webcams camera cam cams live stream livestream view views panorama panoramic beach plage playa strand port porto harbour harbor
+    haven church hotel restaurant bar square street centre center city town old new saint san santa the and from with over bij van vanaf naar zicht het den der
+    del della las los les des sur aan zee""".split())
+_placed, _place_lock, _place_at = None, threading.Lock(), 0.0
+
+
+def _placed_all() -> dict:
+    global _placed
+    if _placed is None:
+        try:
+            _placed = json.loads(PLACED.read_text(encoding="utf-8"))
+        except Exception:
+            _placed = {}
+    return _placed
+
+
+def _fold(t):
+    import unicodedata
+    return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+
+
+def _words(t):
+    return {w for w in re.findall(r"[a-z0-9]+", _fold(t)) if (len(w) > 2 or w.isdigit()) and w not in CAM_WORDS}
+
+
+def _mark_vague(rows):
+    from collections import defaultdict
+    pins = defaultdict(set)
+    for c in rows:
+        pins[c["lat"], c["lon"]].add(c["name"])
+    try:
+        hints = json.loads((UI / "data" / "cam-hints.json").read_text(encoding="utf-8"))
+    except Exception:
+        hints = {}
+    towns, done = _load_places(), _placed_all()
+    for c in rows:
+        if c["src"] == "APRR":
+            continue
+        h = hints.get(c["id"].removeprefix("pubcam-netherlands-"), {})
+        t = towns.get(c["city"].lower())
+        if h or len(pins[c["lat"], c["lon"]]) > 1 or t and dist_km(c["lat"], c["lon"], t[0], t[1]) < 0.4:
+            c["pin"] = [c["lat"], c["lon"]]
+            c["vague"], c["q"] = True, h.get("q", "")
+            at = (done.get(c["id"]) or {}).get("at") or h.get("at")
+            if at:
+                c.update(lat=at[0], lon=at[1], vague=False)
+
+
+def _search_place(q, lat, lon):
+    """[(name, lat, lon)] near a point. One question a second at most, that's what these free services ask."""
+    global _place_at
+    time.sleep(max(0, 1.1 - (time.time() - _place_at)))
+    _place_at = time.time()
+    try:
+        d = http.get("https://photon.komoot.io/api/", params={"q": q, "lat": lat, "lon": lon, "limit": 8}, timeout=6)
+        d.raise_for_status()
+        return [(f["properties"].get("name") or f["properties"].get("street") or "", f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0])
+                for f in d.json().get("features") or [] if f["properties"].get("type") not in ("city", "state", "country", "county")]
+    except Exception as e:
+        print("[world] photon:", str(e)[:80])
+    d = 0.35
+    time.sleep(1.1)
+    _place_at = time.time()
+    rows = http.get("https://nominatim.openstreetmap.org/search", timeout=6, params={
+        "q": q, "format": "jsonv2", "limit": 8, "bounded": 1, "viewbox": f"{lon - d},{lat + d},{lon + d},{lat - d}"}).json()
+    return [(x.get("name") or x["display_name"].split(",")[0], float(x["lat"]), float(x["lon"])) for x in rows if x.get("category") != "boundary"]
+
+
+def place_cam(c) -> bool:
+    """Look up where a vague camera really is. True when it moved."""
+    if not c.get("vague"):
+        return False
+    with _place_lock:
+        done = _placed_all()
+        old = done.get(c["id"])
+        if not c.get("vague") or old and time.time() - old.get("t", 0) < 60 * 86400:
+            return False
+        import html
+        name = re.sub(r"\([^)]*\)", " ", html.unescape(re.sub(r"(&#\d+);?", r"\1;", c["name"])))
+        name = re.sub(r"(?i)\b(?:live ?stream|web ?cams?|bouwcam|beachcam|rail ?cam|cam(?:era)?(?: \d+)?|vanaf|zicht op|rondkijken (?:bij|op|in)|overzicht|"
+                      r"panorama of|panoramic view(?: of)?|views? (?:from|of|over)|nabij|bij)\b", " ", name)
+        name = re.sub(r"\s+", " ", name).strip(" -/,|")
+        lat0, lon0 = c["pin"]
+        found, failed = None, False
+        for q in [c["q"]] if c.get("q") else dict.fromkeys([name] + [x.strip() for x in re.split(r"\s[-/|]\s", name)][:2]):
+            want = _words(q) - _words(c["city"]) - _words(c["country"])
+            if not c.get("q") and not want:
+                continue
+            try:
+                rows = _search_place(q if c.get("q") and "texel" in q.lower() else f"{q} {c['city']}", lat0, lon0)
+            except Exception as e:
+                print("[world] place lookup:", str(e)[:80])
+                failed = True
+                break
+            best = 0
+            for n, la, lo in rows:
+                d = dist_km(lat0, lon0, la, lo)
+                hit = _words(n)
+                # every word that makes this place special has to be there, and it can't be in the next town
+                score = fuzz.token_set_ratio(_fold(q), _fold(n)) - d if want <= hit or want and len(want & hit) / len(want) >= 0.6 else 0
+                if d < 25 and score > max(best, 45):
+                    best, found = score, [round(la, 5), round(lo, 5)]
+            if found:
+                break
+        if failed:
+            return False
+        done[c["id"]] = {"at": found, "t": round(time.time())}
+        try:
+            CACHE.mkdir(exist_ok=True)
+            tmp = PLACED.with_suffix(".tmp")
+            tmp.write_text(json.dumps(done), encoding="utf-8")
+            tmp.replace(PLACED)
+        except OSError as e:
+            print("[world] cam places:", e)
+        if not found:
+            return False
+        c.update(lat=found[0], lon=found[1], vague=False)
+        print(f"[world] placed {c['name']} ({c['city']})")
+        return True
+
+
+_placing = threading.Lock()
+
+
+def _place_around(rows, n=10):
+    """Quietly place the other cameras of a list, then let the globe redraw them."""
+    def go():
+        if not _placing.acquire(blocking=False):
+            return
+        try:
+            todo = [_cams[r["id"]] for r in rows if _cams.get(r["id"], {}).get("vague")][:n]
+            if sum(place_cam(c) for c in todo):
+                push("cams_moved")
+        finally:
+            _placing.release()
+    threading.Thread(target=go, daemon=True).start()
+
+
 def _set_cams(got):
     got = {**got, "osiris": json.loads((UI / "data" / "cams.json").read_text(encoding="utf-8"))}
+    _mark_vague(got["osiris"])
     _cam_sources.update({k: len(v) for k, v in got.items()})
     new = {c["id"]: c for rows in got.values() for c in rows}
     global _cams
@@ -444,13 +586,25 @@ def ready(c):
 
 
 def nearest(lat, lon, n=8):
-    rows = sorted(((dist_km(lat, lon, c["lat"], c["lon"]), c["id"]) for c in cams().values()))[:n]
-    return [{**_cams[i], "km": round(d, 3)} for d, i in rows]
+    rows = [(dist_km(lat, lon, c["lat"], c["lon"]), c["id"], bool(c.get("vague"))) for c in cams().values()]
+    # a camera that is only "somewhere in town" goes behind the ones with a known spot
+    rows = sorted(rows, key=lambda r: r[0] + (3 if r[2] else 0))[:n]
+    return [{**_cams[i], "km": round(d, 3)} for d, i, _ in rows]
+
+
+def cam_dist(c, place):
+    """'De Dam, 130 metres away', but no made-up distance when only the town is known."""
+    return f"{c['name']}, somewhere in {c['city'] or place}" if c.get("vague") else f"{c['name']}, {spoken_dist(c['km'])} away"
 
 
 def pick_camera(lat, lon):
     """Closest camera that plays inside the HUD; a link-only one is used only when nothing else is near."""
     near = nearest(lat, lon, 14)
+    # the first few may get their real spot now, and that can change which one is closest
+    if any([place_cam(_cams[c["id"]]) for c in near[:3] if c.get("vague")]):
+        push("cams_moved")
+        near = nearest(lat, lon, 14)
+    _place_around(near)
     link = None
     for i, c in enumerate(near[:10]):
         if link and c["km"] > max(3, link["km"] * 5):
@@ -505,7 +659,8 @@ def _opensky():
         if s[5] is None or s[6] is None or s[8]:
             continue
         rows.append([s[0], (s[1] or "").strip(), round(s[5], 4), round(s[6], 4), round((s[7] or 0) * 3.28084),
-                     round((s[9] or 0) * 1.94384), round(s[10] or 0), s[2] or "", s[4] or 0])
+                     round((s[9] or 0) * 1.94384), round(s[10] or 0), s[2] or "", s[4] or 0,
+                     round(((s[11] if len(s) > 11 else 0) or 0) * 196.85)])
     _sky.update(snap=rows, at=time.time())
     return rows
 
@@ -519,7 +674,8 @@ def _adsb(lat, lon):
             now = time.time()
             return [[a["hex"], (a.get("flight") or "").strip(), a["lon"], a["lat"],
                      a["alt_baro"] if isinstance(a.get("alt_baro"), (int, float)) else 0, round(a.get("gs") or 0),
-                     round(a.get("track") or 0), a.get("t") or "", now - (a.get("seen_pos") or 0)]
+                     round(a.get("track") or 0), a.get("t") or "", now - (a.get("seen_pos") or 0),
+                     round(a.get("baro_rate") or a.get("geom_rate") or 0)]
                     for a in r.json().get("ac") or r.json().get("aircraft") or []
                     if "lat" in a and a.get("alt_baro") != "ground"]
         except Exception as e:
@@ -540,6 +696,99 @@ def flights(lat, lon, zoom):
         return {"items": _adsb(la, lo), "src": "adsb.lol", "area": True,
                 "note": "World feed is on its limit, showing one region"}
     return cached("fl:world", 30, world_)
+
+
+def plane(hx):
+    """One plane, for the cockpit: fresher and more exact than the layer."""
+    r = http.get(f"https://api.adsb.lol/v2/hex/{hx}", timeout=8)
+    r.raise_for_status()
+    a = next((x for x in r.json().get("ac") or [] if "lat" in x), None)
+    if not a:
+        return {}
+    ground = a.get("alt_baro") == "ground"
+    return {"lat": a["lat"], "lon": a["lon"], "alt": 0 if ground else a.get("alt_geom") or a.get("alt_baro") or 0, "ground": ground, "kt": a.get("gs") or 0,
+            "hd": a.get("track") or a.get("true_heading") or 0, "vs": a.get("baro_rate") or a.get("geom_rate") or 0, "roll": a.get("roll"),
+            "ias": a.get("ias"), "wd": a.get("wd"), "ws": a.get("ws"), "type": a.get("t") or "", "reg": a.get("r") or "", "t": time.time() - (a.get("seen_pos") or 0)}
+
+
+def flown(hx):
+    """Where the plane has been on this flight (OpenSky). Not every plane has it."""
+    r = http.get("https://opensky-network.org/api/tracks/all", params={"icao24": hx, "time": 0}, timeout=12)
+    if r.status_code != 200:
+        return {"items": []}
+    return {"items": [[p[2], p[1]] for p in r.json().get("path") or [] if p[1] is not None and p[2] is not None]}
+
+
+def _route_adsbdb(cs):
+    r = http.get(f"https://api.adsbdb.com/v0/callsign/{cs}", timeout=8)
+    f = (r.json().get("response") or {}) if r.status_code == 200 else {}
+    f = f.get("flightroute") if isinstance(f, dict) else None
+    if not f:
+        return {}
+    ap = lambda a: {"city": a["municipality"], "name": a["name"], "iata": a["iata_code"], "icao": a["icao_code"],  # noqa: E731
+                    "lat": float(a["latitude"]), "lon": float(a["longitude"]), "elev": a.get("elevation") or 0}
+    return {"airline": (f.get("airline") or {}).get("name", ""), "a": ap(f["origin"]), "b": ap(f["destination"])}
+
+
+def _route_adsblol(cs, lat, lon):
+    r = http.post("https://api.adsb.lol/api/0/routeset", json={"planes": [{"callsign": cs, "lat": lat, "lng": lon}]}, timeout=8)
+    x = (r.json() or [{}])[0] if r.status_code in (200, 201) else {}
+    ports = [{"city": a.get("location") or a.get("name", ""), "name": a.get("name", ""), "iata": a.get("iata", ""), "icao": a.get("icao", ""),
+              "lat": float(a["lat"]), "lon": float(a["lon"]), "elev": a.get("alt_feet") or 0} for a in x.get("_airports") or []]
+    legs = list(zip(ports, ports[1:]))          # some flights make a stop: take the leg the plane is on
+    if not legs:
+        return {}
+    a, b = min(legs, key=lambda g: _detour(g[0], g[1], lat, lon))
+    return {"airline": "", "a": a, "b": b}
+
+
+def _detour(a, b, lat, lon):
+    """How much longer the trip is via this point: 1 = exactly on the way."""
+    return (dist_km(a["lat"], a["lon"], lat, lon) + dist_km(lat, lon, b["lat"], b["lon"]) + 60) / (dist_km(a["lat"], a["lon"], b["lat"], b["lon"]) + 60)
+
+
+_runways = None
+
+
+def runway(ap):
+    """The runway end that most likely is in use: the longest ones, landing into the wind of this moment."""
+    global _runways
+    if _runways is None:
+        _runways = json.loads((UI / "data" / "runways.json").read_text(encoding="utf-8"))
+    rows = _runways.get(ap["icao"])
+    if not rows:
+        return None
+    try:
+        w = cached(f"wind:{ap['icao']}", 1200, lambda: http.get("https://api.open-meteo.com/v1/forecast", timeout=6, params={
+            "latitude": ap["lat"], "longitude": ap["lon"], "current": "wind_speed_10m,wind_direction_10m"}).json()).get("current") or {}
+    except Exception:
+        w = {}
+    wd, ws = w.get("wind_direction_10m"), w.get("wind_speed_10m") or 0
+    best = None
+    for x in rows:
+        for a, b in (((x[0], *x[1:4]), (x[4], *x[5:8])), ((x[4], *x[5:8]), (x[0], *x[1:4]))):
+            hd = bearing(a[1], a[2], b[1], b[2])
+            head = math.cos(math.radians(wd - hd)) * min(ws, 40) if wd is not None else 0
+            side = abs(math.sin(math.radians(wd - hd))) * min(ws, 40) if wd is not None else 0
+            score = head - side * 0.5 + x[8] / 1500
+            if best is None or score > best[0]:
+                best = (score, {"name": a[0], "lat": a[1], "lon": a[2], "elev": a[3], "hd": round(hd, 2), "ft": x[8], "end": [b[2], b[1]]})
+    return best[1]
+
+
+def bearing(a, b, c, d):
+    a, b, c, d = map(math.radians, (a, b, c, d))
+    return math.degrees(math.atan2(math.sin(d - b) * math.cos(c), math.cos(a) * math.sin(c) - math.sin(a) * math.cos(c) * math.cos(d - b))) % 360
+
+
+def route(cs, lat, lon):
+    """Where a flight comes from and goes to. Route lists are made by people and age, so one that can't be right is dropped."""
+    f = cached("route:" + cs, 3600, lambda: _route_adsbdb(cs))
+    if not f.get("a") or _detour(f["a"], f["b"], lat, lon) > 1.35:
+        f = cached(f"route2:{cs}:{round(lat / 3)}:{round(lon / 3)}", 1800, lambda: _route_adsblol(cs, lat, lon))
+        if not f.get("a") or _detour(f["a"], f["b"], lat, lon) > 1.35:
+            return {}
+    return {**f, "from": f["a"]["city"], "to": f["b"]["city"], "rw": runway(f["b"])}
 
 
 def quakes():
@@ -713,9 +962,16 @@ def parse(t: str):
             return a("layer", layer=k, on=True, place=m.group(1) or "")
     if re.fullmatch(r"where(?:'s| is| s)? (?:the )?(?:iss|(?:international )?space station)(?: right now| now)?|waar is (?:het |de )?(?:iss|ruimtestation)(?: nu)?", t):
         return a("layer", layer="iss", on=True, place="")
-    m = re.fullmatch(r"(?:track|follow|find|volg) (?:the )?(?:flight|vlucht|plane) (.+)", t)
-    if m:
+    m = re.fullmatch(r"(?:track|follow|find|volg) (?:the )?(?:flight|vlucht|plane) (.+)", t) or \
+        re.fullmatch(rf"(?:(?:{SHOW}) )?(?:the )?(?:route|destination) (?:of|for) (?:the )?(?:flight |plane )?(.+)", t)
+    if m and not re.fullmatch(r"(?:it|that|this)(?: (?:flight|plane))?", m.group(1)):
         return a("track", flight=m.group(1))
+    if re.fullmatch(rf"(?:{HIDE}|leave|exit|quit|stop) (?:the )?(?:cockpit|pilot)(?: view| mode)?", t):
+        return a("cockpit_close")
+    m = re.fullmatch(rf"(?:(?:{SHOW}|go to|enter|switch to|give me) )?(?:the )?(?:cockpit|pilots?|pilot s)(?: view| mode)?(?: (?:of|for|from|on|in) (?:the )?(?:flight |plane )?(.+))?", t) or \
+        re.fullmatch(r"(?:fly|ride|sit) (?:along )?(?:with|in|on) (?:the )?(?:flight |plane )(.+)", t)
+    if m:
+        return a("cockpit", flight="" if re.fullmatch(r"(?:it|that|this)(?: (?:flight|plane))?", m.group(1) or "it") else m.group(1))
     # travel
     m = re.fullmatch(rf"(?:fly(?: me)? to|zoom(?: in)?(?: on| to| into)|take me to|vlieg naar|zoom in op) (.+?){onmap}", t) or \
         re.fullmatch(rf"(?:{SHOW}|find|go to|where is|waar is|ga naar) (.+?)\s+(?:on|op) (?:the |de |my )?(?:map|kaart|{MAPW})", t)
@@ -778,11 +1034,16 @@ def run(a: dict, ctx=None):
                 print("[world] close:", e)
             return "Closing the world view."
         return "The world view isn't open."
-    if do in ("reset", "cam_close", "radio_stop"):
+    if do in ("reset", "cam_close", "radio_stop", "cockpit_close"):
         if not alive():
             return "The world view isn't open."
         push(do)
-        return {"reset": "Back to orbit.", "cam_close": "Camera closed.", "radio_stop": "Radio off."}[do]
+        return {"reset": "Back to orbit.", "cam_close": "Camera closed.", "radio_stop": "Radio off.", "cockpit_close": "Leaving the cockpit."}[do]
+    if do == "cockpit" and not a.get("flight"):
+        if not alive():
+            return "Pick a plane on the globe first, or name a flight."
+        push("cockpit")
+        return "Taking you to the cockpit."
     if do == "garden":
         import web
         web.open_url("https://radio.garden/")
@@ -814,9 +1075,9 @@ def run(a: dict, ctx=None):
         _near.update(list=near, i=i, place=g["name"])
         push("camera", place=g, cam=c, near=near)
         if c["kind"] == "link":
-            return (f"The closest camera to {g['name']} is {c['name']}, {spoken_dist(c['km'])} away. "
+            return (f"The closest camera to {g['name']} is {cam_dist(c, g['name'])}. "
                     "Its owner only shows it on their own site, so there's a button for it.")
-        return f"Closest working camera to {g['name']}: {c['name']}, {spoken_dist(c['km'])} away."
+        return f"Closest working camera to {g['name']}: {cam_dist(c, g['name'])}."
     if do == "cam_next":
         L = _near["list"]
         for _ in range(len(L)):
@@ -824,7 +1085,7 @@ def run(a: dict, ctx=None):
             c = ready(L[_near["i"]])
             if c and c["kind"] != "link":
                 _show("camera", cam=c, near=L, hop=True)
-                return f"{c['name']}, {spoken_dist(c['km'])} from {_near['place']}."
+                return f"{cam_dist(c, _near['place'])}."
         return "Ask me for a camera near a place first." if not L else "No other working camera around there."
     if do in ("radio", "radio_next"):
         if do == "radio_next":
@@ -857,7 +1118,7 @@ def run(a: dict, ctx=None):
               "cables": "Undersea cables", "radio": "Radio stations", "night": "Day and night", "attacks": "Attack map"}.get(k, k)
         extra = " I can only see ships in the Baltic Sea." if k == "ships" and on else ""
         return f"{nm} {'on screen' if on else 'hidden'}{', near ' + g['name'] if g else ''}.{extra}"
-    if do == "track":
+    if do in ("track", "cockpit"):
         cs = _callsign(a.get("flight", ""))
         try:
             ac = http.get(f"https://api.adsb.lol/v2/callsign/{quote(cs)}", timeout=10).json().get("ac") or []
@@ -867,8 +1128,10 @@ def run(a: dict, ctx=None):
         if not ac:
             return f"I can't see {cs} in the air right now."
         p = ac[0]
-        _show("track", hex=p["hex"], place=_hit(cs, p["lat"], p["lon"], p.get("t") or "", 7.5))
+        _show("track", hex=p["hex"], cockpit=do == "cockpit", place=_hit(cs, p["lat"], p["lon"], p.get("t") or "", 7.5))
         alt = p.get("alt_baro")
+        if do == "cockpit":
+            return f"Taking you to the cockpit of {cs}."
         return f"Got {cs}" + (f", at {alt} feet." if isinstance(alt, (int, float)) else ", on the ground.")
     return "I don't know that one for the world view."
 
@@ -907,13 +1170,16 @@ def serve(h, p: str, assistant, last: dict):
                         "reply": last.get("reply", "")})
     if act == "cams":
         cs = cams()
-        return h._json({"items": [[c["id"], c["name"], c["lon"], c["lat"], c["kind"] == "page"] for c in cs.values()],
+        return h._json({"items": [[c["id"], c["name"], c["lon"], c["lat"], bool(c.get("vague"))] for c in cs.values()],
                         "sources": _cam_sources})
     if act == "cam":
         c = cams().get(q.get("id", ""))
+        if c and place_cam(c):
+            push("cams_moved")
         r = ready(c) if c else None
         if r:
             near = nearest(r["lat"], r["lon"], 12)
+            _place_around(near)
             _near.update(list=near, i=0, place=r["name"])
             return h._json({"cam": {**r, "km": 0}, "near": near})
         return h._json({"error": "This camera isn't answering right now."})
@@ -944,14 +1210,13 @@ def serve(h, p: str, assistant, last: dict):
         return h._json({"stations": stations_near(lat, lon)})
     if act == "route":
         cs = re.sub(r"[^A-Z0-9]", "", q.get("cs", "").upper())[:9]
-
-        def look():
-            r = http.get(f"https://api.adsbdb.com/v0/callsign/{cs}", timeout=8)
-            f = (r.json().get("response") or {}) if r.status_code == 200 else {}
-            f = f.get("flightroute") if isinstance(f, dict) else None
-            return {"airline": (f.get("airline") or {}).get("name", ""), "from": f["origin"]["municipality"],
-                    "to": f["destination"]["municipality"]} if f else {}
-        return h._json(cached("route:" + cs, 3600, look) if cs else {})
+        return h._json(route(cs, lat, lon) if cs else {})
+    if act == "track":
+        hx = q.get("hex", "").lower()
+        return h._json(cached("track:" + hx, 90, lambda: flown(hx)) if re.fullmatch(r"[0-9a-f]{6}", hx) else {"items": []})
+    if act == "plane":
+        hx = q.get("hex", "").lower()
+        return h._json(cached("plane:" + hx, 6, lambda: plane(hx)) if re.fullmatch(r"[0-9a-f]{6}", hx) else {})
     if act == "weather":
         la, lo = round(lat, 2), round(lon, 2)
         return h._json(cached(f"wx:{la}:{lo}", 900, lambda: http.get("https://api.open-meteo.com/v1/forecast", params={

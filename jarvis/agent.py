@@ -116,7 +116,7 @@ TOOLS = [
                        "place = city, country or landmark in English.",
         "parameters": {"type": "object", "properties": {
             "do": {"type": "string", "enum": ["open", "close", "reset", "goto", "camera", "cam_next", "cam_close", "radio",
-                                              "radio_next", "radio_stop", "attacks", "layer", "track"]},
+                                              "radio_next", "radio_stop", "attacks", "layer", "track", "cockpit"]},
             "place": {"type": "string"}, "flight": {"type": "string"},
             "layer": {"type": "string", "enum": ["flights", "ships", "cams", "radio", "quakes", "attacks", "iss", "cables", "night"]},
             "on": {"type": "boolean"}}, "required": ["do"]}}},

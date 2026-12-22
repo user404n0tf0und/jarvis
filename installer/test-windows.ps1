@@ -53,6 +53,7 @@ Check 'checks' (Up 'http://127.0.0.1:8766/app/checks')
 Check 'settings' (Up 'http://127.0.0.1:8766/app/settings')
 Check 'globe page' (Up 'http://127.0.0.1:8766/world')
 Check 'globe engine' (Up 'http://127.0.0.1:8766/world/lib/maplibre-gl.mjs')
+Check 'cockpit' ((Up 'http://127.0.0.1:8766/world/lib/cockpit.mjs') -and (Up 'http://127.0.0.1:8766/world/data/runways.json'))
 foreach ($t in @('cams', '"items": ?\[\['), @('ships?lat=59.9&lon=24.9&z=6', '\d{9}'), @('flights?lat=51.9&lon=4.5&z=6', '\[\['), @('quakes', '\[')) {
   $r = ''; for ($i = 0; $i -lt 4 -and $r -notmatch $t[1]; $i++) { try { $r = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766/world/$($t[0])" -TimeoutSec 60).Content } catch { $r = "$_" }; if ($r -notmatch $t[1]) { Start-Sleep 5 } }
   # Live services of others can be down, so this informs and doesn't block a release.

@@ -1,12 +1,14 @@
 JARVIS World uses:
 - OSIRIS by simplifaisoul (MIT, LICENSE-osiris.txt): webcam catalogue, place list, cable file, and how to read several feeds
 - MapLibre GL JS (BSD-3-Clause) and hls.js (Apache-2.0), licences in lib/
-- Place names: GeoNames (CC BY 4.0) and OpenStreetMap contributors (ODbL, via Nominatim)
+- Place names: GeoNames (CC BY 4.0) and OpenStreetMap contributors (ODbL, via Photon and Nominatim)
 - Undersea cables: TeleGeography submarine cable map data (CC BY-SA)
 - Map: Esri World Imagery (Esri, Maxar, Earthstar Geographics), OpenFreeMap, OpenMapTiles, OpenStreetMap contributors
 - Cameras: Transport for London (Powered by TfL Open Data), Rijkswaterstaat, Caltrans, Fintraffic (CC BY 4.0),
   LTA Singapore, APRR, SkylineWebcams pages and the individual webcam owners
-- Aircraft: OpenSky Network, adsb.lol, adsb.fi, adsbdb. Ships: Fintraffic
+- Aircraft and routes: OpenSky Network, adsb.lol (ODbL), adsb.fi, adsbdb. Runways: OurAirports (public domain). Ships: Fintraffic
 - Earthquakes: USGS. ISS: wheretheiss.at. Weather: Open-Meteo. Radio: Radio Browser
+- Cockpit view: height map from Mapzen Terrain Tiles on AWS Open Data (see github.com/tilezen/joerd for its sources),
+  city lights at night from NASA GIBS (VIIRS 2012)
 - Attack map: Kaspersky Cybermap widget, Cloudflare Radar (CC BY-NC 4.0)
 The interface and drawings are original work. No film footage, logos or audio.
