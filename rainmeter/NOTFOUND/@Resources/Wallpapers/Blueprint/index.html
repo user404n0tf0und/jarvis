@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>NOTFOUND Blueprint</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100vw;height:100vh}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// BLUEPRINT: technical grid, rotating schematics, radar and coordinates
+function onResize() {}
+function gear(x, y, r, teeth, rot, a) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.strokeStyle = `rgba(140,200,255,${a})`; ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let i = 0; i <= teeth * 2; i++) { const ang = i / (teeth * 2) * 6.283; const rr = i % 2 ? r : r * 0.86; ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr); }
+  ctx.closePath(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, 6.283); ctx.stroke();
+  for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(i * 1.571) * r * 0.8, Math.sin(i * 1.571) * r * 0.8); ctx.stroke(); }
+  ctx.restore();
+}
+const blips = [];
+function draw(dt) {
+  ctx.fillStyle = '#05214a'; ctx.fillRect(0, 0, W, H);
+  const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.2, W / 2, H / 2, W * 0.75);
+  vg.addColorStop(0, 'rgba(30,90,160,0.35)'); vg.addColorStop(1, 'rgba(0,10,30,0.6)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 24) { ctx.fillStyle = x % 120 === 0 ? 'rgba(120,190,255,0.16)' : 'rgba(120,190,255,0.06)'; ctx.fillRect(x, 0, 1, H); }
+  for (let y = 0; y < H; y += 24) { ctx.fillStyle = y % 120 === 0 ? 'rgba(120,190,255,0.16)' : 'rgba(120,190,255,0.06)'; ctx.fillRect(0, y, W, 1); }
+  // schematic
+  const cx = W * 0.62, cy = H * 0.5;
+  gear(cx, cy, H * 0.17, 18, T * 0.08, 0.35 + bass * 0.3);
+  gear(cx + H * 0.27, cy - H * 0.13, H * 0.09, 11, -T * 0.14 + 0.2, 0.3);
+  gear(cx - H * 0.22, cy + H * 0.15, H * 0.07, 9, -T * 0.18, 0.25);
+  ctx.strokeStyle = 'rgba(140,200,255,0.3)'; ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.arc(cx, cy, H * 0.26, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+  ctx.beginPath(); ctx.moveTo(cx - H * 0.3, cy + H * 0.3); ctx.lineTo(cx + H * 0.3, cy + H * 0.3); ctx.stroke();
+  ctx.fillStyle = 'rgba(160,215,255,0.55)'; ctx.font = '12px Consolas, monospace';
+  ctx.fillText('Ø ' + (340 + Math.sin(T) * 2).toFixed(2) + ' mm', cx - 40, cy + H * 0.3 - 8);
+  // radar
+  const rx = W * 0.14, ry = H * 0.74, rr = H * 0.15;
+  ctx.strokeStyle = 'rgba(140,220,255,0.35)';
+  for (let k = 1; k <= 3; k++) { ctx.beginPath(); ctx.arc(rx, ry, rr * k / 3, 0, 6.283); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(rx - rr, ry); ctx.lineTo(rx + rr, ry); ctx.moveTo(rx, ry - rr); ctx.lineTo(rx, ry + rr); ctx.stroke();
+  const sw = T * 1.2;
+  const sg = ctx.createConicGradient ? ctx.createConicGradient(sw - 0.9, rx, ry) : null;
+  if (sg) { sg.addColorStop(0, 'rgba(140,232,255,0)'); sg.addColorStop(0.14, 'rgba(140,232,255,0.28)'); sg.addColorStop(0.145, 'rgba(140,232,255,0)'); ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(rx, ry, rr, 0, 6.283); ctx.fill(); }
+  if (Math.random() < 0.02 + bass * 0.12) blips.push({ a: sw, d: Math.random() * rr * 0.9, life: 1 });
+  for (let i = blips.length - 1; i >= 0; i--) {
+    const b = blips[i]; b.life -= dt * 0.4; if (b.life <= 0) { blips.splice(i, 1); continue; }
+    ctx.fillStyle = `rgba(140,232,255,${b.life})`; ctx.beginPath(); ctx.arc(rx + Math.cos(b.a) * b.d, ry + Math.sin(b.a) * b.d, 3, 0, 6.283); ctx.fill();
+  }
+  // coordinates + data
+  ctx.fillStyle = 'rgba(170,220,255,0.7)'; ctx.font = '13px Consolas, monospace';
+  const lat = (51.9244 + Math.sin(T * 0.1) * 0.0004).toFixed(4), lon = (4.4777 + Math.cos(T * 0.1) * 0.0004).toFixed(4);
+  ctx.fillText(`LAT ${lat} N   LON ${lon} E`, rx - rr, ry - rr - 18);
+  ctx.fillText(`SIGNAL ${(60 + level * 40).toFixed(0)}%   T+${T.toFixed(1)}s`, rx - rr, ry - rr - 0);
+  ctx.fillStyle = 'rgba(140,200,255,0.25)'; ctx.font = '11px Consolas, monospace';
+  ctx.fillText('NOTFOUND // SCHEMATIC 404-B // REV 2.0', W - 330, H - 30);
+  // scanline
+  const sy = (T * 60) % H; const sl = ctx.createLinearGradient(0, sy - 60, 0, sy);
+  sl.addColorStop(0, 'rgba(140,220,255,0)'); sl.addColorStop(1, 'rgba(140,220,255,0.07)');
+  ctx.fillStyle = sl; ctx.fillRect(0, sy - 60, W, 60);
+}
+
+// shared loop: 30fps cap, audio smoothing from Lively
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let W = 0, H = 0, T = 0, last = 0, bass = 0, mid = 0, level = 0;
+const audio = new Array(128).fill(0);
+function resize() { W = cv.width = innerWidth; H = cv.height = innerHeight; if (window.onResize) onResize(); }
+addEventListener('resize', resize);
+function livelyAudioListener(arr) { for (let i = 0; i < arr.length && i < 128; i++) audio[i] = arr[i]; }
+window.livelyAudioListener = livelyAudioListener;
+function avg(a, b) { let s = 0; for (let i = a; i < b; i++) s += audio[i] || 0; return s / (b - a); }
+function loop(ts) {
+  requestAnimationFrame(loop);
+  if (document.hidden || ts - last < 33) return;
+  const dt = Math.min(0.1, (ts - last) / 1000 || 0.033); last = ts; T += dt;
+  const b = Math.min(1, avg(0, 8) * 1.4), m = Math.min(1, avg(8, 40) * 1.6);
+  bass += (b - bass) * (b > bass ? 0.5 : 0.08); mid += (m - mid) * 0.15; level = Math.max(bass, mid);
+  for (let i = 0; i < 128; i++) audio[i] *= 0.92; // decay if Lively stops sending
+  draw(dt);
+}
+resize(); requestAnimationFrame(loop);
+
+</script></body></html>

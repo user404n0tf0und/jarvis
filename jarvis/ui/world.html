@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS World</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/world/lib/maplibre-gl.css">
+<style>
+:root {
+  --void: #02070d; --glass: rgba(4, 20, 32, .72); --line: rgba(95, 225, 255, .28); --hair: rgba(95, 225, 255, .13);
+  --cy: #5fe1ff; --ice: #dff8ff; --dim: #86b4c6; --amber: #ffa53d; --red: #ff6a4d;
+  --ship: #53f0bd; --cam: #ffe08a; --radio: #c3a6ff;
+  --f: Bahnschrift, "DIN Alternate", "Segoe UI Variable", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--ice); font: 14px/1.4 var(--f); font-variant-numeric: tabular-nums; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+:focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+[hidden] { display: none !important; }
+#stars, #map, #fx, #veil { position: fixed; inset: 0; width: 100%; height: 100%; }
+#map { background: transparent; }
+#fx, #veil { pointer-events: none; }
+#veil { background: radial-gradient(ellipse at center, transparent 48%, rgba(2, 7, 13, .78) 100%); }
+#sweep { position: fixed; left: 0; right: 0; top: 0; height: 22vh; pointer-events: none; opacity: 0;
+  background: linear-gradient(transparent, rgba(95, 225, 255, .10) 92%, rgba(190, 245, 255, .55) 99.5%, transparent); }
+#sweep.go { animation: sweep 1.5s cubic-bezier(.4, 0, .5, 1); }
+@keyframes sweep { 0% { transform: translateY(-22vh); opacity: 1; } 100% { transform: translateY(100vh); opacity: 1; } }
+
+/* panels: cut corners and a bright edge, unfolding from the side they belong to */
+.pn { position: fixed; background: var(--glass); backdrop-filter: blur(9px); padding: 14px 16px;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+.pn::before { content: ""; position: absolute; inset: 0; pointer-events: none; border: 1px solid var(--line);
+  background: linear-gradient(225deg, var(--cy) 0 13px, transparent 13px) top right / 19px 19px no-repeat, linear-gradient(45deg, var(--cy) 0 13px, transparent 13px) bottom left / 19px 19px no-repeat; opacity: .75; }
+.pn.in { animation: unfold .55s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes unfold { 0% { transform: scale(.02, .01); opacity: .2; filter: brightness(3); } 45% { transform: scale(1, .012); opacity: 1; } 100% { transform: none; filter: none; } }
+h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--cy); }
+
+#core { left: 22px; top: 22px; width: 300px; display: grid; grid-template-columns: 104px 1fr; gap: 14px; align-items: center; }
+#core canvas { width: 104px; height: 104px; }
+#st { font-size: 21px; font-weight: 600; line-height: 1.1; }
+#st small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); margin-top: 3px; }
+#say { grid-column: 1 / -1; font-size: 14px; color: var(--dim); display: grid; gap: 4px; }
+#say p { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#say p:last-child { color: var(--ice); }
+#say p:empty { display: none; }
+
+#layers { left: 22px; bottom: 96px; width: 236px; display: grid; gap: 1px; padding: 12px 10px; }
+.ly { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 7px 8px; text-align: left; width: 100%; color: var(--dim); }
+.ly:hover { background: rgba(95, 225, 255, .08); }
+.ly i { width: 10px; height: 10px; border: 1.5px solid var(--c); transform: rotate(45deg); }
+.ly[aria-pressed=true] { color: var(--ice); } .ly[aria-pressed=true] i { background: var(--c); box-shadow: 0 0 10px var(--c); }
+.ly span:last-child { font-size: 13px; color: var(--dim); }
+#lnote { font-size: 12.5px; color: var(--amber); padding: 4px 8px 0; } #lnote:empty { display: none; }
+
+#cam { right: 22px; top: 22px; width: min(560px, 40vw); transform-origin: left 30%; }
+#cam header, #atk header, #info header { display: flex; gap: 12px; align-items: start; margin-bottom: 10px; }
+header > div { flex: 1; min-width: 0; }
+header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
+.x { width: 30px; height: 30px; margin: -4px 4px 0 0; font-size: 18px; color: var(--dim); } .x:hover { color: var(--ice); }
+#shot { position: relative; aspect-ratio: 16 / 9; background: #010508; overflow: hidden; display: grid; place-items: center; }
+#shot > img, #shot > video, #shot > iframe { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border: 0; }
+#shot.lock::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(transparent 46%, rgba(190, 245, 255, .7) 50%, transparent 54%); animation: scan 1s ease-out both; }
+@keyframes scan { from { transform: translateY(-60%); } to { transform: translateY(60%); opacity: 0; } }
+#shot .msg { position: relative; padding: 20px; text-align: center; color: var(--dim); max-width: 38ch; }
+.go { display: inline-block; margin-top: 12px; padding: 9px 16px; border: 1px solid var(--cy); color: var(--cy); text-decoration: none; }
+.go:hover { background: rgba(95, 225, 255, .14); }
+#fresh { font-size: 13px; color: var(--dim); margin: 8px 0 10px; }
+#near { display: grid; gap: 1px; max-height: 172px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#near button { display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; text-align: left; color: var(--dim); }
+#near button:hover, #near button.on { color: var(--ice); background: rgba(95, 225, 255, .1); }
+#near button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#info { right: 22px; bottom: 96px; width: 310px; transform-origin: right bottom; }
+#info dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; } #info dt { color: var(--dim); } #info dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+#atk { right: 22px; top: 22px; width: min(560px, 40vw); transform-origin: right top; }
+#atk iframe { width: 100%; aspect-ratio: 1.25; border: 0; background: #010508; display: block; }
+#atk ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
+#atk li { display: flex; justify-content: space-between; } #atk li b { color: var(--amber); font-weight: 600; }
+
+#rad { left: 50%; bottom: 96px; width: 460px; margin-left: -230px; display: grid; grid-template-columns: 44px 1fr auto; gap: 14px; align-items: center; transform-origin: center bottom; }
+#rad .eq { display: flex; gap: 3px; height: 32px; align-items: end; } #rad .eq i { flex: 1; background: var(--radio); height: 15%; transform-origin: bottom; }
+#rad.on .eq i { height: 100%; animation: eq .9s ease-in-out infinite alternate; } .eq i:nth-child(2) { animation-duration: .62s !important; } .eq i:nth-child(3) { animation-duration: 1.1s !important; } .eq i:nth-child(4) { animation-duration: .74s !important; } .eq i:nth-child(5) { animation-duration: .5s !important; }
+@keyframes eq { from { transform: scaleY(.15); } to { transform: scaleY(1); } }
+#rad b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rad small { font-size: 13px; color: var(--dim); }
+#rad > div { min-width: 0; }
+.bt { padding: 7px 12px; border: 1px solid var(--line); } .bt:hover { border-color: var(--cy); background: rgba(95, 225, 255, .1); }
+
+#bar { position: fixed; left: 22px; right: 22px; bottom: 22px; display: grid; grid-template-columns: 1fr minmax(260px, 560px) 1fr; gap: 20px; align-items: center; }
+#bar form { display: flex; background: var(--glass); border: 1px solid var(--line); }
+#bar input { flex: 1; min-width: 0; height: 44px; padding: 0 16px; background: none; border: 0; outline: 0; } #bar form:focus-within { border-color: var(--cy); box-shadow: 0 0 24px rgba(95, 225, 255, .22); }
+#bar input::placeholder { color: var(--dim); }
+#mic { width: 48px; border-left: 1px solid var(--hair); } #mic:hover { background: rgba(95, 225, 255, .12); }
+#pos { color: var(--dim); font-size: 13px; } #clk { text-align: right; color: var(--dim); font-size: 13px; }
+
+#lock { position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
+#lock.on { opacity: 1; }
+#lock .txt { position: absolute; left: 74px; top: -34px; white-space: nowrap; text-shadow: 0 0 12px #000, 0 0 4px #000; }
+#lock b { display: block; font-size: 26px; font-weight: 600; line-height: 1.1; } #lock span { color: var(--cy); }
+#lock svg { position: absolute; left: -70px; top: -70px; }
+#lock .a, #lock .b { transform-origin: 70px 70px; animation: rot 9s linear infinite; } #lock .b { animation: rot 5s linear infinite reverse; }
+#lock.snap svg { animation: snap .5s cubic-bezier(.2, .9, .2, 1); }
+@keyframes rot { to { transform: rotate(360deg); } } @keyframes snap { from { transform: scale(3.4); opacity: 0; } }
+#boot { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; transition: opacity .7s; }
+#boot div { font-size: clamp(30px, 5vw, 68px); font-weight: 300; color: var(--ice); text-shadow: 0 0 44px var(--cy); }
+#toast { position: fixed; left: 50%; top: 26px; transform: translateX(-50%); padding: 10px 20px; background: var(--glass); border: 1px solid var(--amber); color: var(--ice); }
+.maplibregl-ctrl-attrib { background: rgba(2, 7, 13, .6) !important; color: var(--dim) !important; font-size: 11px; } .maplibregl-ctrl-attrib a { color: var(--dim) !important; }
+.maplibregl-ctrl-bottom-right { bottom: 0; } .maplibregl-canvas { outline: 0; }
+.app #core, .app #bar, .app #rad, .app #boot { display: none; } .app #layers { bottom: 26px; } .app #info { bottom: 26px; } .app #toast { top: 20px; }
+#card { position: fixed; left: 50%; bottom: 40px; width: min(640px, 60vw); transform: translateX(-50%); } #card h2 { font-size: 22px; font-weight: 400; color: var(--ice); margin: 4px 0 8px; } #card p { margin: 0; color: var(--dim); } #card small { color: var(--cy); font-size: 14px; } #card a { color: var(--cy); }
+@media (max-width: 1100px) { #cam, #atk { width: 46vw; } #core { width: 250px; } #rad { width: 380px; margin-left: -190px; } }
+@media (max-height: 720px) { #layers { padding: 6px; } .ly { padding: 4px 8px; } #near { max-height: 84px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+<div id="map"></div>
+<div id="veil"></div>
+<canvas id="fx"></canvas>
+<div id="sweep"></div>
+<div id="lock"><svg width="140" height="140" fill="none" stroke="#5fe1ff">
+  <circle class="a" cx="70" cy="70" r="60" stroke-width="2" stroke-dasharray="60 34"/><circle class="b" cx="70" cy="70" r="49" stroke-width="5" stroke-opacity=".45" stroke-dasharray="4 9"/>
+  <path d="M70 0v26M70 114v26M0 70h26M114 70h26" stroke="#dff8ff" stroke-width="1.5"/><circle cx="70" cy="70" r="3" fill="#ffa53d" stroke="none"/></svg>
+  <div class="txt"><b id="lkN"></b><span id="lkC"></span></div></div>
+
+<section class="pn" id="core"><canvas id="arc" width="208" height="208"></canvas>
+  <div id="st">Online<small id="ttask">Standing by</small></div>
+  <div id="say" aria-live="polite"><p id="you"></p><p id="jar"></p></div></section>
+<nav class="pn" id="layers" aria-label="Map layers"></nav>
+<section class="pn" id="cam" hidden><header><div><h2 id="cN"></h2><p id="cS"></p></div><button class="bt" id="cW">Add to wall</button><button class="x" id="cX" aria-label="Close camera">✕</button></header>
+  <div id="shot"></div><div id="fresh"></div><div id="near"></div></section>
+<section class="pn" id="atk" hidden><header><div><h2>Attack map</h2><p id="aS"></p></div><button class="x" id="aX" aria-label="Close attack map">✕</button></header><div id="aB"></div></section>
+<section class="pn" id="info" hidden><header><div><h2 id="iN"></h2><p id="iS"></p></div><button class="x" id="iX" aria-label="Close details">✕</button></header><dl id="iD"></dl></section>
+<section class="pn" id="rad" hidden><div class="eq"><i></i><i></i><i></i><i></i><i></i></div><div><b id="rN"></b><small id="rS"></small></div>
+  <div style="display:flex;gap:6px"><button class="bt" id="rNx">Next</button><button class="bt" id="rX">Stop</button></div></section>
+<footer id="bar"><div id="pos"></div>
+  <form id="cmd"><input id="q" autocomplete="off" placeholder="Open the camera closest to Big Ben" aria-label="Command for Jarvis"><button type="button" id="mic" aria-label="Talk to Jarvis"><svg width="16" height="20" viewBox="0 0 16 20" fill="none" stroke="#5fe1ff" stroke-width="1.6"><rect x="5" y="1" width="6" height="11" rx="3"/><path d="M1.5 9a6.5 6.5 0 0 0 13 0M8 15.5V19"/></svg></button></form>
+  <div id="clk"></div></footer>
+<section id="card" class="pn" hidden></section>
+<div id="toast" hidden></div>
+<div id="boot"><div>J.A.R.V.I.S.</div></div>
+
+<script src="/world/lib/hls.min.js"></script>
+<script type="module">
+import * as ML from "/world/lib/maplibre-gl.mjs";
+ML.setWorkerUrl("/world/lib/maplibre-gl-worker.mjs");
+const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
+const get = async (u, o) => (await fetch(u, { cache: "no-store", ...o })).json();
+const APP = new URLSearchParams(location.search).has("app") && parent !== window; if (APP) document.documentElement.classList.add("app");
+let paused = false; addEventListener("message", e => { if (e.origin === location.origin && typeof e.data?.paused === "boolean") paused = e.data.paused; });
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+const unfold = e => { e.hidden = false; e.classList.remove("in"); void e.offsetWidth; e.classList.add("in"); };
+let toastT; const toast = m => { $("toast").textContent = m; $("toast").hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $("toast").hidden = true, 6000); };
+const task = t => $("ttask").textContent = t;
+const FC = f => ({ type: "FeatureCollection", features: f });
+const PT = (lon, lat, p) => ({ type: "Feature", properties: p, geometry: { type: "Point", coordinates: [lon, lat] } });
+
+/* ---------- map */
+const font = ["Noto Sans Regular"], OMT = "omt";
+const map = new ML.Map({
+  container: "map", center: [4.5, 30], zoom: 1.1, maxPitch: 75, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true },
+  style: {
+    version: 8, projection: { type: "globe" }, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    sources: {
+      sat: { type: "raster", tileSize: 256, maxzoom: 19, tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"], attribution: "Imagery © Esri, Maxar, Earthstar Geographics" },
+      [OMT]: { type: "vector", url: "https://tiles.openfreemap.org/planet" },
+    },
+    layers: [
+      { id: "sea", type: "background", paint: { "background-color": "#031420" } },
+      { id: "sat", type: "raster", source: "sat", paint: { "raster-saturation": ["interpolate", ["linear"], ["zoom"], 3, -.75, 13, -.35], "raster-contrast": .2, "raster-brightness-max": ["interpolate", ["linear"], ["zoom"], 3, .62, 14, .8], "raster-fade-duration": 200 } },
+      { id: "tint", type: "background", paint: { "background-color": "#08466b", "background-opacity": ["interpolate", ["linear"], ["zoom"], 2, .42, 12, .2, 16, .1] } },
+      { id: "border", type: "line", source: OMT, "source-layer": "boundary", filter: ["all", ["==", ["get", "admin_level"], 2], ["!=", ["get", "maritime"], 1]], paint: { "line-color": "#5fe1ff", "line-opacity": .55, "line-width": ["interpolate", ["linear"], ["zoom"], 1, .5, 8, 1.6] } },
+      { id: "road", type: "line", source: OMT, "source-layer": "transportation", minzoom: 9, filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary"], true, false], paint: { "line-color": "#5fe1ff", "line-opacity": ["interpolate", ["linear"], ["zoom"], 9, .15, 13, .5], "line-width": ["interpolate", ["linear"], ["zoom"], 9, .6, 16, 2.5] } },
+      { id: "bld", type: "fill-extrusion", source: OMT, "source-layer": "building", minzoom: 13.5, paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 5], 0, "#0d5b80", 60, "#3cc3ee", 200, "#c9f5ff"], "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13.5, 0, 15, ["coalesce", ["get", "render_height"], 5]], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0], "fill-extrusion-opacity": .5 } },
+      { id: "country", type: "symbol", source: OMT, "source-layer": "place", maxzoom: 6, filter: ["all", ["==", ["get", "class"], "country"], ["<=", ["coalesce", ["get", "rank"], 9], 3]], layout: { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": font, "text-size": 12 }, paint: { "text-color": "#a8dff0", "text-halo-color": "#02131f", "text-halo-width": 1.2 } },
+      { id: "city", type: "symbol", source: OMT, "source-layer": "place", minzoom: 4, filter: ["match", ["get", "class"], ["city", "town"], true, false], layout: { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": font, "text-size": 13 }, paint: { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.4 } },
+    ],
+  },
+});
+window.jmap = map;
+const mapReady = new Promise(r => { map.on("load", r); map.on("style.load", () => setTimeout(r, 2500)); });
+let tileErr = 0; map.on("error", e => { if (/Failed to fetch|NetworkError/i.test(e.error?.message || "") && ++tileErr === 8) toast("Map tiles aren't loading. Is your internet up?"); });
+
+/* If one animation frame ever throws, the map engine keeps its queue locked and freezes for good. Unlock it and carry on. */
+{ const q = map._renderTaskQueue, run = q?.run.bind(q); if (run) q.run = t => { try { run(t); } catch (e) { console.warn("map frame skipped:", e); q._currentlyRunning = false; map.triggerRepaint(); } }; }
+
+/* icons, drawn here so nothing extra has to load */
+function icon(name, col, path, s = 44) {
+  const c = document.createElement("canvas"); c.width = c.height = s; const g = c.getContext("2d");
+  g.scale(s / 24, s / 24); g.shadowColor = col; g.shadowBlur = 6; g.fillStyle = col; g.fill(new Path2D(path));
+  map.addImage(name, g.getImageData(0, 0, s, s), { pixelRatio: 2 });
+}
+
+/* ---------- travel: orbit -> country -> place */
+let trip = 0, orbit = false, target = null, trackHex = "";
+// Own flight along the great circle. MapLibre's flyTo sometimes ends up at an invalid position on the globe.
+let anim = 0, flying = false, hands = false;
+const slerp = (a, b, f) => {
+  const V = p => [Math.cos(p[1] * R) * Math.cos(p[0] * R), Math.cos(p[1] * R) * Math.sin(p[0] * R), Math.sin(p[1] * R)], A = V(a), B = V(b), w = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
+  if (w < 1e-3 || w > 3.1) { const d = ((b[0] - a[0] + 540) % 360) - 180; return [a[0] + d * f, a[1] + (b[1] - a[1]) * f]; }
+  const p = A.map((v, k) => (v * Math.sin((1 - f) * w) + B[k] * Math.sin(f * w)) / Math.sin(w)); return [Math.atan2(p[1], p[0]) / R, Math.atan2(p[2], Math.hypot(p[0], p[1])) / R];
+};
+const move = (o, ms) => new Promise(res => {
+  const me = ++anim, c = map.getCenter().wrap(), from = [c.lng, c.lat], to = o.center || from, z0 = map.getZoom(), z1 = o.zoom ?? z0, p0 = map.getPitch(), p1 = o.pitch ?? p0, b0 = map.getBearing(), db = (((o.bearing ?? b0) - b0 + 540) % 360) - 180;
+  const span = 40075 * Math.cos(from[1] * R) / 2 ** Math.min(z0, z1) * innerWidth / 512, dip = Math.min(5, Math.max(0, Math.log2(km(from, to) / span + .001))), t0 = performance.now(); flying = true; hands = false;
+  (function step(now) {
+    if (me !== anim) return res();
+    const x = calm ? 1 : Math.min(1, Math.max(0, now - t0) / ms), e = x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2;
+    map.jumpTo({ center: slerp(from, to, e), zoom: z0 + (z1 - z0) * e - dip * Math.sin(Math.PI * e), pitch: p0 + (p1 - p0) * e, bearing: b0 + db * e });
+    if (x < 1) requestAnimationFrame(step); else { flying = false; res(); }
+  })(t0);
+});
+const R = Math.PI / 180;
+const km = (a, b) => { const h = Math.sin((b[1] - a[1]) * R / 2) ** 2 + Math.cos(a[1] * R) * Math.cos(b[1] * R) * Math.sin((b[0] - a[0]) * R / 2) ** 2; return 12742 * Math.asin(Math.sqrt(Math.min(1, h))); };
+const deg = (la, lo) => `${Math.abs(la).toFixed(4)}° ${la < 0 ? "S" : "N"}  ${Math.abs(lo).toFixed(4)}° ${lo < 0 ? "W" : "E"}`;
+function sweep() { const s = $("sweep"); s.classList.remove("go"); void s.offsetWidth; s.classList.add("go"); }
+async function scramble(node, txt) {   // digits tumble until they lock
+  for (let i = 0; i <= 14 && !calm; i++) { node.textContent = [...txt].map((c, k) => /\d/.test(c) && k > txt.length * i / 14 ? Math.random() * 10 | 0 : c).join(""); await sleep(45); }
+  node.textContent = txt;
+}
+function aim(p) {
+  target = [p.lon, p.lat]; $("lkN").textContent = p.name; const L = $("lock"); L.classList.remove("snap"); void L.offsetWidth; L.classList.add("on", "snap");
+  scramble($("lkC"), (p.sub ? p.sub + "   " : "") + deg(p.lat, p.lon)); place();
+}
+const unaim = () => { target = null; $("lock").classList.remove("on"); };
+async function travel(p, final = {}) {
+  $("card").hidden = true; const me = ++trip, c = map.getCenter(), at = [p.lon, p.lat], far = km([c.lng, c.lat], at), z = final.zoom ?? p.zoom ?? 12;
+  const done = () => { task(p.name); setTimeout(() => { if (me === trip) $("lock").classList.remove("on"); }, 4500); return true; };
+  orbit = hands = false; trackHex = ""; $("info").hidden = true; if (!$("atk").hidden) layer("attacks", false);
+  if (far > 250 || map.getZoom() < 4) {
+    task("Searching"); if (map.getZoom() > 3) { unaim(); await move({ zoom: 2, pitch: 0, bearing: 0 }, 1700); if (me !== trip) return false; if (hands) return done(); }
+    await move({ center: at, zoom: 2.3, pitch: 0, bearing: 0 }, 1900); if (me !== trip) return false; if (hands) return done();
+    aim(p); sweep(); await sleep(calm ? 0 : 950); if (me !== trip) return false; if (hands) return done();
+    if (z > 7) { task("Descending"); await move({ center: at, zoom: 6.3, pitch: 25 }, 2100); if (me !== trip) return false; if (hands) return done(); }
+  } else aim(p);
+  task("Approaching"); await move({ center: at, zoom: z, pitch: z > 12 ? 62 : z > 5 ? 35 : 0, bearing: z > 12 ? -28 : 0 }, z > 12 ? 3600 : 2000);
+  if (me !== trip) return false; if (hands) return done();
+  orbit = z > 12; return done();
+}
+const home = () => { ++trip; $("card").hidden = true; orbit = false; trackHex = ""; unaim(); closeCam(); $("info").hidden = true; task("Standing by"); return move({ center: [map.getCenter().lng, 22], zoom: fitZoom(), pitch: 0, bearing: 0 }, 2600); };
+const fitZoom = () => Math.max(.6, Math.log2(Math.min(innerWidth, innerHeight) * .6 * Math.PI / 512));
+addEventListener("keydown", e => { if (APP && e.ctrlKey && e.key >= "1" && e.key <= "9") parent.postMessage({ key: ["home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history"][e.key - 1] }, location.origin); });
+for (const e of ["mousedown", "wheel", "touchstart"]) map.getCanvas().addEventListener(e, () => { orbit = flying = false; trackHex = ""; hands = true; ++anim; }, { passive: true });
+
+/* ---------- camera window */
+let hls, camT, cur;
+function closeCam() { $("cam").hidden = true; cur = null; clearInterval(camT); hls?.destroy(); hls = null; $("shot").replaceChildren(); }
+const bust = u => u + (u.includes("?") ? "&" : "?") + "t=" + Date.now();
+function msg(t, url) {
+  const d = el("div", t, "msg"); if (url) { d.append(el("br")); const a = el("a", "Open on the owner's site", "go"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; d.append(a); }
+  $("shot").replaceChildren(d);
+}
+function showStill(c) {
+  const im = el("img"); im.alt = "Camera " + c.name; im.referrerPolicy = "no-referrer"; const u = c.still || c.url;
+  im.onerror = () => { if (cur === c) { clearInterval(camT); msg("This camera stopped answering. Pick another one below."); } };
+  im.src = bust(u); $("shot").replaceChildren(im); clearInterval(camT); camT = setInterval(() => im.src = bust(u), 15000);
+}
+function showCam(c, near) {
+  closeCam(); cur = c; $("atk").hidden = true; unfold($("cam"));
+  $("cN").textContent = c.name; $("cS").textContent = [c.city, c.country, c.src].filter((x, i, a) => x && a.indexOf(x) === i).join(", ") + (c.km ? `, ${dist(c.km)} from target` : "");
+  const age = c.age == null ? "" : c.age < 1 ? ", taken just now" : `, taken ${Math.round(c.age)} min ago`;
+  $("fresh").textContent = { mp4: "Short clip on repeat" + age, img: "Still picture, refreshes by itself" + age, hls: "Live video", youtube: "Live video from the owner's YouTube", iframe: "Live player from the owner", link: "Only viewable on the owner's site" }[c.kind];
+  const box = $("shot"); box.classList.remove("lock"); void box.offsetWidth; box.classList.add("lock");
+  if (c.kind === "link") msg("The owner of this camera doesn't allow it to play here.", c.url);
+  else if (c.kind === "img") showStill(c);
+  else if (c.kind === "youtube" || c.kind === "iframe") {
+    const f = el("iframe"); f.allow = "autoplay; fullscreen; encrypted-media"; f.title = c.name; f.referrerPolicy = "strict-origin-when-cross-origin";
+    f.src = c.kind === "youtube" ? `https://www.youtube-nocookie.com/embed/${encodeURIComponent(c.url)}?autoplay=1&mute=1&playsinline=1` : c.url;
+    if (c.kind === "iframe") f.setAttribute("sandbox", "allow-scripts allow-same-origin"); box.replaceChildren(f);
+  } else {
+    const v = el("video"); Object.assign(v, { muted: true, loop: c.kind === "mp4", autoplay: true, playsInline: true }); if (c.still) v.poster = c.still;
+    const bad = () => { if (cur !== c) return; if (c.still) { $("fresh").textContent = "Video is down, showing the still picture"; showStill(c); } else msg("This camera stopped answering. Pick another one below."); };
+    box.replaceChildren(v);
+    if (c.kind === "hls" && window.Hls?.isSupported()) { hls = new Hls({ liveDurationInfinity: true }); hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { hls?.destroy(); hls = null; bad(); } }); hls.loadSource(c.url); hls.attachMedia(v); }
+    else { v.onerror = bad; v.src = c.kind === "mp4" && c.still ? bust(c.url) : c.url; if (c.still) camT = setInterval(() => { v.src = bust(c.url); }, 120000); }
+    v.play().catch(() => {});
+  }
+  $("near").replaceChildren(...(near || []).map(n => { const b = el("button", null, n.id === c.id ? "on" : ""); b.append(el("span", n.name), el("span", dist(n.km))); b.onclick = () => pick(n.id); return b; }));
+}
+const dist = k => k < 1 ? Math.max(10, Math.round(k * 100) * 10) + " m" : k < 10 ? k.toFixed(1) + " km" : Math.round(k) + " km";
+async function pick(id) {
+  task("Checking camera"); const d = await get("/world/cam?id=" + encodeURIComponent(id)).catch(() => ({ error: "Jarvis isn't answering." }));
+  if (d.error) { task("Standing by"); return toast(d.error); } goCam({ cam: d.cam, near: d.near, hop: true });
+}
+let pending = null, pendingBrief = null;
+async function goCam({ place: p, cam, near, hop }) {
+  const at = { name: cam.name, lat: cam.lat, lon: cam.lon, sub: cam.city, zoom: 16.4 };
+  if (!hop && pending) { const ok = await pending; if (!ok) return; } else if (!hop) { if (!await travel(p)) return; }
+  if (!await travel(at)) return;
+  layer("cams", true); showCam(cam, near);
+}
+
+/* ---------- live layers */
+const LY = {
+  flights: { n: "Air traffic", c: "#5fe1ff", every: 15 }, ships: { n: "Shipping", c: "#53f0bd", every: 15 }, cams: { n: "Cameras", c: "#ffe08a", every: 0 },
+  radio: { n: "Radio stations", c: "#c3a6ff", every: 0 }, quakes: { n: "Earthquakes", c: "#ffa53d", every: 300 }, attacks: { n: "DDoS traffic", c: "#ff6a4d", every: 600 },
+  iss: { n: "Space station", c: "#ffffff", every: 6 }, cables: { n: "Undersea cables", c: "#3f9fff", every: 0 }, night: { n: "Night side", c: "#7f8cff", every: 60 },
+};
+const on = { flights: true, night: true }, raw = {}, last = {}, busy = {};
+for (const [k, d] of Object.entries(LY)) {
+  const b = el("button", null, "ly"); b.style.setProperty("--c", d.c); b.append(el("i"), el("span", d.n), el("span", "")); b.onclick = () => layer(k, !on[k]); d.b = b; $("layers").append(b);
+}
+const note = el("div"); note.id = "lnote"; $("layers").append(note);
+const count = (k, t) => LY[k].b.lastChild.textContent = t;
+function layer(k, v) {
+  if (!LY[k]) return; on[k] = v; LY[k].b.setAttribute("aria-pressed", v); if (!v) { count(k, ""); if (k === "attacks") $("atk").hidden = true; }
+  for (const id of LY[k].ids || []) map.setLayoutProperty(id, "visibility", v ? "visible" : "none");
+  if (v) load(k);
+}
+const pos = (r, now) => {     // glide on from the last report, so planes and ships keep moving between updates
+  const s = Math.min(600, now - r.t), d = r.kt * .000514444 * s / 6371, b = r.hd * R, a = r.lat * R;
+  const la = Math.asin(Math.sin(a) * Math.cos(d) + Math.cos(a) * Math.sin(d) * Math.cos(b));
+  return [r.lon + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(a), Math.cos(d) - Math.sin(a) * Math.sin(la)) / R, la / R];
+};
+const put = (id, f) => map.getSource(id)?.setData(FC(f));
+function drawMoving(k) {
+  if (!on[k] || !raw[k]) return; const now = Date.now() / 1000;
+  put(k, raw[k].map(r => { const p = pos(r, now); return PT(p[0], p[1], { id: String(r.id), hd: r.hd, t: r.tag || "" }); }));
+  if (k === "flights" && trackHex) { const r = raw[k].find(x => x.id === trackHex); if (r && !flying) map.setCenter(pos(r, now)); }
+}
+async function load(k) {
+  if (busy[k] || !on[k]) return; busy[k] = true; last[k] = Date.now();
+  const c = map.getCenter(), q = `?lat=${c.lat.toFixed(2)}&lon=${ML.LngLat.convert([c.lng, 0]).wrap().lng.toFixed(2)}&z=${map.getZoom().toFixed(1)}`;
+  try {
+    if (k === "night") put("night", [night()]);
+    else if (k === "cables") { if (!raw.cables) { raw.cables = await get("/world/data/cables.json"); map.getSource("cables").setData(raw.cables); } count(k, raw.cables.features.length); }
+    else {
+      const d = await get("/world/" + k + q); if (k !== "iss" && !d.items) throw 0;
+      if (k === "flights") { raw[k] = d.items.map(a => ({ id: a[0], tag: a[1], lon: a[2], lat: a[3], alt: a[4], kt: a[5], hd: a[6], x: a[7], t: a[8] || Date.now() / 1000, src: d.src })); drawMoving(k); note.textContent = d.note || ""; }
+      if (k === "ships") { const t = Date.now() / 1000; raw[k] = d.items.map(a => ({ id: a[0], tag: a[1], lon: a[2], lat: a[3], kt: a[4], hd: a[5], type: a[6], x: a[7], t, src: d.src })); drawMoving(k); note.textContent = "Ships: Baltic Sea only"; }
+      if (k === "cams") put(k, d.items.map(a => PT(a[2], a[3], { id: a[0], t: a[1] })));
+      if (k === "radio") { raw[k] = d.items; put(k, d.items.map((s, i) => PT(s.lon, s.lat, { id: i, t: s.name }))); }
+      if (k === "quakes") put(k, d.items.map(a => PT(a[0], a[1], { m: a[2], t: a[3], at: a[4] })));
+      if (k === "iss" && d.lat != null) put(k, [PT(d.lon, d.lat, { alt: d.alt, vel: d.vel })]);
+      if (k === "attacks") { raw[k] = d; arcs(d.items); }
+      if (d.items) count(k, d.items.length.toLocaleString("en")); if (d.error && !d.items?.length) count(k, "offline");
+    }
+  } catch { count(k, "offline"); } finally { busy[k] = false; }
+}
+function night() {      // where the sun is below the horizon right now
+  const t = Date.now() / 864e5 + 2440587.5 - 2451545, g = (357.529 + .98560028 * t) * R, L = (280.459 + .98564736 * t) * R + (1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * R, e = 23.439 * R;
+  const dec = Math.asin(Math.sin(e) * Math.sin(L)), ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), gst = (18.697374558 + 24.06570982441908 * t) % 24 * 15 * R, p = [], pole = dec > 0 ? -85.05 : 85.05;
+  const D = Math.abs(dec) < .002 ? .002 : dec; for (let x = -180; x <= 180; x += 2) p.push([x, Math.max(-85, Math.min(85, Math.atan(-Math.cos(x * R + gst - ra) / Math.tan(D)) / R))]);
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...p, [180, pole], [-180, pole], p[0]]] } };
+}
+let paths = [];
+function arcs(items) {
+  const V = (lo, la) => [Math.cos(la * R) * Math.cos(lo * R), Math.cos(la * R) * Math.sin(lo * R), Math.sin(la * R)];
+  paths = items.filter(a => a[1] !== a[4]).map(a => {
+    const A = V(a[1], a[2]), B = V(a[4], a[5]), w = Math.acos(Math.max(-1, Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]))) || .001, l = []; let prev;
+    for (let i = 0; i <= 60; i++) { const f = Math.sin((1 - i / 60) * w) / Math.sin(w), g = Math.sin(i / 60 * w) / Math.sin(w), p = A.map((v, k) => v * f + B[k] * g); let lo = Math.atan2(p[1], p[0]) / R; if (prev != null) { while (lo - prev > 180) lo -= 360; while (lo - prev < -180) lo += 360; } prev = lo; l.push([lo, Math.asin(p[2]) / R]); }
+    return { l, v: a[6], o: Math.random() };
+  });
+  put("arcs", paths.map(p => ({ type: "Feature", properties: { v: p.v }, geometry: { type: "LineString", coordinates: p.l } })));
+}
+async function attackPanel() {
+  closeCam(); layer("attacks", true); unfold($("atk")); if (map.getZoom() > 3) home(); $("aS").textContent = "Detected threats, live from Kaspersky";
+  const f = el("iframe"); f.src = "https://cybermap.kaspersky.com/en/widget/dynamic/dark"; f.title = "Kaspersky live threat map"; f.setAttribute("sandbox", "allow-scripts allow-same-origin"); $("aB").replaceChildren(f);
+  for (let i = 0; i < 40 && !raw.attacks; i++) await sleep(250);
+  const d = raw.attacks || {}, o = el("ol");
+  if (d.need_key) o.append(el("li", "Want DDoS arcs on the globe too? Add a free Cloudflare token with Keys.bat."));
+  else if (d.error) o.append(el("li", d.error));
+  else { o.append(el("li", "On the globe: where DDoS traffic flows, last 24 hours (Cloudflare Radar)")); for (const a of (d.items || []).slice(0, 5)) { const li = el("li", `${a[0]} to ${a[3]}`); li.append(el("b", a[6] + "%")); o.append(li); } }
+  $("aB").append(o);
+}
+function info(title, sub, rows) { $("iN").textContent = title; $("iS").textContent = sub || ""; $("iD").replaceChildren(...rows.filter(r => r[1] !== "" && r[1] != null).flatMap(r => [el("dt", r[0]), el("dd", r[1])])); unfold($("info")); }
+const SHIP = t => t >= 80 && t < 90 ? "Tanker" : t >= 70 && t < 80 ? "Cargo" : t >= 60 && t < 70 ? "Passenger" : t === 30 ? "Fishing" : t === 52 ? "Tug" : t === 36 ? "Sailing" : t === 37 ? "Pleasure craft" : t === 35 ? "Military" : "Vessel";
+async function flightInfo(id, follow) {
+  const r = raw.flights?.find(x => x.id === id); if (!r) return; if (follow) trackHex = id;
+  const rows = [["Altitude", r.alt ? r.alt.toLocaleString("en") + " ft" : ""], ["Speed", Math.round(r.kt * 1.852) + " km/h"], ["Heading", r.hd + "°"], ["Type / country", r.x], ["Source", r.src]];
+  info(r.tag || "No callsign", "", rows); const n = $("iN").textContent;
+  if (r.tag) { const o = await get("/world/route?cs=" + encodeURIComponent(r.tag)).catch(() => ({})); if (o.from && $("iN").textContent === n) { $("iS").textContent = `${o.from} to ${o.to}`; if (o.airline) $("iD").prepend(el("dt", "Airline"), el("dd", o.airline)); } }
+  if (follow) { const b = map.getZoom(); if (b < 6) move({ center: pos(r, Date.now() / 1000), zoom: 7.5 }, 2500); }
+}
+
+/* ---------- radio */
+const au = new Audio(); let list = [], li = 0, rh; au.volume = .8;
+function tune(i) {
+  if (!list.length) return; if (APP) return parent.postMessage({ radio: list, i }, location.origin); li = (i + list.length) % list.length; const s = list[li]; rh?.destroy(); rh = null; unfold($("rad")); $("rad").classList.remove("on"); $("rN").textContent = s.name; $("rS").textContent = "Tuning in";
+  if (s.hls && window.Hls?.isSupported()) { rh = new Hls(); rh.on(Hls.Events.ERROR, (_, d) => d.fatal && dead()); rh.loadSource(s.url); rh.attachMedia(au); } else au.src = s.url;
+  tries.t = setTimeout(() => $("rad").classList.contains("on") || dead(), 12000);
+  au.play().catch(e => { if (e.name === "NotAllowedError") { clearTimeout(tries.t); $("rS").textContent = "Click anywhere to start the sound"; addEventListener("pointerdown", () => au.play().catch(() => {}), { once: true }); } });
+}
+const tries = { n: 0, t: 0 };
+function dead() { clearTimeout(tries.t); if ($("rad").hidden) return; if (++tries.n < 5) tune(li + 1); else { $("rS").textContent = "None of these stations answer"; tries.n = 0; } }
+au.onplaying = () => { clearTimeout(tries.t); tries.n = 0; $("rad").classList.add("on"); const s = list[li]; $("rS").textContent = [s.place, s.tags.split(",")[0]].filter(Boolean).join(", "); };
+au.onerror = () => { if (!rh && au.getAttribute("src")) { clearTimeout(tries.t); tries.t = setTimeout(dead, 300); } };
+function stopRadio() { clearTimeout(tries.t); rh?.destroy(); rh = null; au.pause(); au.removeAttribute("src"); $("rad").hidden = true; }
+$("rNx").onclick = () => { clearTimeout(tries.t); tries.n = 0; tune(li + 1); }; $("rX").onclick = stopRadio;
+
+/* ---------- commands from Jarvis */
+const DO = {
+  intro: () => { sweep(); home(); }, reset: home, bye: () => { stopRadio(); window.close(); },
+  brief: async c => { pendingBrief = c; closeCam(); $("card").hidden = true; travel(c.place); const k = $("card"), a = c.card.url ? el("a", "Read more") : null; if (a) { a.href = c.card.url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
+    await sleep(calm ? 0 : 3000); if (pendingBrief !== c) return; const t = el("p", c.card.text + " "); if (a) t.append(a); k.replaceChildren(el("small", c.card.src), el("h2", c.card.title), t); unfold(k); },
+  goto: async c => { closeCam(); if (await travel(c.place)) weather(c.place); },
+  locate: c => { closeCam(); $("atk").hidden = true; pending = travel(c.place); }, camera: c => goCam(c),
+  nocam: async c => { if (await (pending || true)) task("No public camera here"); }, cam_close: closeCam,
+  layer: async c => { layer(c.layer, c.on); if (c.on && c.place) { await travel({ ...c.place, zoom: Math.min(c.place.zoom, 9) }); load(c.layer); } else if (c.on && c.layer === "attacks") attackPanel(); },
+  attacks: attackPanel, radio_map: () => { layer("radio", true); home(); },
+  radio: async c => { list = c.stations; tries.n = 0; layer("radio", true); tune(0); closeCam(); await travel({ ...c.place, zoom: Math.min(c.place.zoom, 11) }); }, radio_next: () => $("rNx").click(), radio_stop: stopRadio,
+  iss: async c => { layer("iss", true); await travel(c.place); },
+  track: async c => { layer("flights", true); if (!await travel(c.place)) return; last.flights = 0; for (let i = 0; i < 8; i++) { await load("flights"); if (raw.flights?.some(x => x.id === c.hex)) return flightInfo(c.hex, true); await sleep(1500); } toast("Lost the signal of this plane"); },
+};
+async function weather(p) {
+  const d = await get(`/world/weather?lat=${p.lat}&lon=${p.lon}`).catch(() => ({})), w = d.current; if (!w) return;
+  const W = { 0: "Clear", 1: "Mostly clear", 2: "Partly cloudy", 3: "Overcast", 45: "Fog", 48: "Fog" }, k = w.weather_code, s = W[k] || (k >= 95 ? "Thunderstorm" : k >= 85 ? "Snow showers" : k >= 80 ? "Showers" : k >= 71 ? "Snow" : k >= 61 ? "Rain" : "Drizzle");
+  const loc = new Date(Date.now() + d.utc_offset_seconds * 1000).toISOString().slice(11, 16); info(p.name, p.sub, [["Local time", loc], ["Weather", s], ["Temperature", Math.round(w.temperature_2m) + " °C"], ["Wind", Math.round(w.wind_speed_10m) + " km/h"]]);
+}
+let seq = 0, state = "idle", down = 0;
+const STATE = { idle: "Online", listening: "Listening", thinking: "Thinking", speaking: "Speaking", loading: "Starting" };
+async function poll() {
+  try {
+    const d = await get("/world/poll?since=" + seq); down = 0; seq = d.seq;
+    if (d.state !== state || !$("st").dataset.s) { state = d.state; $("st").dataset.s = 1; $("st").firstChild.textContent = STATE[state] || state; }
+    $("you").textContent = d.user ? "You: " + d.user : ""; $("jar").textContent = d.reply || "";
+    au.volume = state === "listening" ? .06 : state === "speaking" || state === "thinking" ? .2 : .8;
+    for (const c of d.cmds) Promise.resolve(DO[c.cmd]?.(c)).catch(e => console.error(c.cmd, e));
+  } catch { if (++down === 4) { $("st").firstChild.textContent = "Offline"; task("Jarvis isn't running"); state = "off"; } }
+}
+
+/* ---------- HUD drawing: reactor, rings round the globe, line to the camera */
+const fx = $("fx"), fg = fx.getContext("2d"), ag = $("arc").getContext("2d"); let dpr = 1;
+function size() {
+  dpr = Math.min(2, devicePixelRatio || 1); for (const c of [fx, $("stars")]) { c.width = innerWidth * dpr; c.height = innerHeight * dpr; }
+  const g = $("stars").getContext("2d"); let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 420; i++) { g.fillStyle = `rgba(190,235,255,${rnd() * .65 + .08})`; const r = rnd() ** 4 * 1.6 + .4; g.fillRect(rnd() * innerWidth * dpr, rnd() * innerHeight * dpr, r * dpr, r * dpr); }
+}
+addEventListener("resize", size); size();
+const seg = (g, x, y, r, a, b, w, c) => { g.beginPath(); g.arc(x, y, r, a, b); g.lineWidth = w; g.strokeStyle = c; g.stroke(); };
+let energy = .3;
+function reactor(t) {
+  const want = { listening: .95, thinking: .7, speaking: .8 }[state] ?? (state === "off" ? .05 : .32); energy += (want - energy) * .07;
+  const g = ag, hot = state === "listening" ? "255,165,61" : "95,225,255", beat = state === "speaking" ? .5 + .5 * Math.sin(t * 13) * Math.sin(t * 4.1) : .5 + .5 * Math.sin(t * (state === "thinking" ? 6 : 1.7)), sp = state === "thinking" ? 3 : 1;
+  g.clearRect(0, 0, 208, 208); const q = g.createRadialGradient(104, 104, 4, 104, 104, 100); q.addColorStop(0, `rgba(235,252,255,${.45 + energy * .5})`); q.addColorStop(.24, `rgba(${hot},${.25 + energy * .4 * beat})`); q.addColorStop(1, `rgba(${hot},0)`); g.fillStyle = q; g.fillRect(0, 0, 208, 208);
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + t * .15; seg(g, 104, 104, 58, a, a + .42, 15, `rgba(${hot},${.28 + energy * .5 * (.6 + .4 * Math.sin(t * 5 * sp + i))})`); }
+  seg(g, 104, 104, 36, 0, 7, 3, `rgba(223,248,255,${.5 + energy * .5})`); for (let i = 0; i < 3; i++) { const a = t * .8 * sp + i * 2.094; seg(g, 104, 104, 78, a, a + 1.2, 3, `rgba(${hot},.8)`); const b = -t * .5 * sp + i * 2.094; seg(g, 104, 104, 92, b, b + .7, 2, `rgba(${hot},.5)`); }
+  g.beginPath(); for (let i = 0; i < 3; i++) { const a = i * 2.094 - Math.PI / 2; g[i ? "lineTo" : "moveTo"](104 + 21 * Math.cos(a), 104 + 21 * Math.sin(a)); } g.closePath(); g.lineWidth = 3; g.strokeStyle = "#fff"; g.stroke();
+}
+function rings(t) {
+  const W = innerWidth, H = innerHeight, z = map.getZoom(), o = Math.max(0, Math.min(1, (3 - z) / 1.1)) * (map.getPitch() < 15 ? 1 : 0); if (!o) return;
+  const r = 512 * 2 ** z / (2 * Math.PI) / Math.cos(map.getCenter().lat * R) * 1.03, x = W / 2, y = H / 2, g = fg; g.globalAlpha = o;
+  seg(g, x, y, r * 1.09, 0, 7, 1, "rgba(95,225,255,.3)"); for (let i = 0; i < 72; i++) { const a = i * Math.PI / 36 + t * .02, l = i % 6 ? .012 : .035; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 1.09, y + Math.sin(a) * r * 1.09); g.lineTo(x + Math.cos(a) * r * (1.09 + l), y + Math.sin(a) * r * (1.09 + l)); g.lineWidth = 1.2; g.strokeStyle = "rgba(95,225,255,.6)"; g.stroke(); }
+  for (const [k, w, v, len, c] of [[1.17, 7, .11, 1.1, ".28"], [1.17, 7, .11, .35, ".28"], [1.215, 2, -.17, 1.9, ".75"], [1.26, 1.5, .07, .8, ".5"]]) { const a = t * v + len * 3; seg(g, x, y, r * k, a, a + len, w, `rgba(95,225,255,${c})`); seg(g, x, y, r * k, a + Math.PI, a + Math.PI + len * .6, w, `rgba(95,225,255,${c})`); }
+  seg(g, x, y, r * 1.215, t * -.17 + 4.2, t * -.17 + 4.35, 4, "rgba(255,165,61,.95)"); g.globalAlpha = 1;
+}
+function leader(t) {
+  if (!cur || $("cam").hidden) return; const p = map.project([cur.lon, cur.lat]), b = $("cam").getBoundingClientRect(), y = b.top + 46, g = fg;
+  if (p.x > b.left - 20 || p.x < 0 || p.y < 0 || p.y > innerHeight) return; const mx = Math.min(b.left - 26, p.x + Math.abs(p.y - y));
+  g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(mx, y); g.lineTo(b.left, y); g.lineWidth = 1.5; g.strokeStyle = "rgba(255,224,138,.85)"; g.setLineDash([10, 5]); g.lineDashOffset = -t * 40; g.stroke(); g.setLineDash([]);
+  const f = t * .9 % 1; seg(g, p.x, p.y, 8, 0, 7, 2, "#ffe08a"); seg(g, p.x, p.y, 8 + f * 34, 0, 7, 1.5, `rgba(255,224,138,${1 - f})`);
+}
+function place() { if (!target) return; const p = map.project(target); $("lock").style.transform = `translate(${p.x}px,${p.y}px)`; }
+let pulseAt = 0;
+function frame(ms) {
+  if (paused) return void setTimeout(() => requestAnimationFrame(frame), 250);
+  const t = ms / 1000; if (!APP) reactor(t); fg.setTransform(dpr, 0, 0, dpr, 0, 0); fg.clearRect(0, 0, innerWidth, innerHeight); rings(t); leader(t); place();
+  if (orbit && !flying && !calm) map.setBearing(map.getBearing() + .035);
+  if (on.attacks && paths.length && ms - pulseAt > 50) { pulseAt = ms; put("pulse", paths.map(p => { const f = (t * .28 + p.o) % 1 * 60, i = f | 0, a = p.l[i], b = p.l[Math.min(60, i + 1)], k = f - i; return PT(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, {}); })); }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start */
+$("cW").hidden = !APP; $("cW").onclick = () => fetch("/app/wall", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: "add", id: cur.id }) }).then(r => r.json()).then(d => toast(d.error || "On your camera wall")); $("cX").onclick = closeCam; $("aX").onclick = () => $("atk").hidden = true; $("iX").onclick = () => { $("info").hidden = true; trackHex = ""; };
+$("mic").onclick = () => fetch("/toggle");
+$("cmd").onsubmit = e => { e.preventDefault(); const q = $("q").value.trim(); if (q) { fetch("/api/say?text=" + encodeURIComponent(q)); $("q").value = ""; } };
+addEventListener("keydown", e => { if (e.key === "Escape") { if (document.activeElement === $("q")) $("q").blur(); else if (cur) closeCam(); else if (!$("info").hidden) $("iX").click(); else if (!$("atk").hidden) $("aX").click(); else home(); } });
+document.addEventListener("visibilitychange", () => document.hidden || poll());
+
+await mapReady;
+map.setSky({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, .65, 5, .5, 7, 0] });
+icon("plane", "#c8f5ff", "M12 1.5c.9 0 1.5 1.3 1.5 3v4.2l8 5v2l-8-2.6v5l2.6 2v1.6L12 20.500l-4.100 1.200v-1.600l2.600-2v-5l-8 2.600v-2l8-5V4.500c0-1.700.600-3 1.500-3z");
+icon("ship", "#53f0bd", "M12 2l4.500 6v13h-9V8z");
+icon("cam", "#ffe08a", "M12 3l9 9-9 9-9-9z", 26); icon("iss", "#ffffff", "M2 5h5v14H2zM17 5h5v14h-5zM9 9h6v6H9zM7 11h10v2H7z", 60);
+for (const s of ["night", "cables", "arcs", "pulse", "quakes", "radio", "cams", "ships", "flights", "iss"]) map.addSource(s, { type: "geojson", data: FC([]), ...(s === "cams" ? { cluster: true, clusterMaxZoom: 11, clusterRadius: 38 } : {}) });
+const add = (k, id, o) => { map.addLayer({ id, source: k === "attacks" ? id : k, ...o, layout: { visibility: "none", ...o.layout } }); (LY[k].ids ||= []).push(id); };
+const text = { "text-font": font, "text-size": 11, "text-offset": [0, 1.4], "text-anchor": "top" }, tp = { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.2 };
+add("night", "night", { type: "fill", paint: { "fill-color": "#01040c", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, .5, 7, 0] } });
+add("cables", "cables", { type: "line", paint: { "line-color": "#3f9fff", "line-opacity": .7, "line-width": 1.1 } });
+add("attacks", "arcs", { type: "line", paint: { "line-color": "#ff6a4d", "line-opacity": .5, "line-width": ["interpolate", ["linear"], ["get", "v"], 0, .8, 10, 4] } });
+add("attacks", "pulse", { type: "circle", paint: { "circle-color": "#ffe3c2", "circle-radius": 3, "circle-stroke-color": "#ff6a4d", "circle-stroke-width": 3, "circle-stroke-opacity": .5 } });
+add("quakes", "quakes", { type: "circle", paint: { "circle-color": "#ffa53d", "circle-opacity": .3, "circle-stroke-color": "#ffa53d", "circle-stroke-width": 1.5, "circle-radius": ["interpolate", ["exponential", 1.7], ["get", "m"], 2.5, 3, 7, 32] } });
+add("radio", "radio", { type: "circle", paint: { "circle-color": "#c3a6ff", "circle-opacity": .85, "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 1.6, 8, 6] } });
+add("cams", "camsC", { type: "circle", filter: ["has", "point_count"], paint: { "circle-color": "#ffe08a", "circle-opacity": .2, "circle-stroke-color": "#ffe08a", "circle-stroke-width": 1.2, "circle-radius": ["interpolate", ["linear"], ["get", "point_count"], 2, 7, 500, 22] } });
+add("cams", "camsN", { type: "symbol", filter: ["has", "point_count"], minzoom: 2.5, layout: { "text-field": ["get", "point_count_abbreviated"], "text-font": font, "text-size": 11 }, paint: { "text-color": "#fff3cf" } });
+add("cams", "cams", { type: "symbol", filter: ["!", ["has", "point_count"]], layout: { "icon-image": "cam", "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 14, ["get", "t"]], "text-optional": true, ...text }, paint: tp });
+for (const [k, i] of [["ships", "ship"], ["flights", "plane"]]) add(k, k, { type: "symbol", layout: { "icon-image": i, "icon-size": ["interpolate", ["linear"], ["zoom"], 1, .28, 6, .7, 11, 1.1], "icon-rotate": ["get", "hd"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "text-field": ["step", ["zoom"], "", 7.5, ["get", "t"]], "text-optional": true, ...text }, paint: tp });
+add("iss", "iss", { type: "symbol", layout: { "icon-image": "iss", "icon-allow-overlap": true, "text-field": "ISS", ...text }, paint: tp });
+for (const k in LY) LY[k].b.setAttribute("aria-pressed", !!on[k]);
+const click = { cams: p => pick(p.id), camsC: (p, e) => { orbit = false; move({ center: e.lngLat.toArray(), zoom: map.getZoom() + 2.2 }, 700); }, flights: p => flightInfo(p.id), ships: p => { const r = raw.ships.find(x => String(x.id) === p.id); if (r) info(r.tag || "MMSI " + r.id, SHIP(r.type), [["Speed", r.kt + " kn"], ["Heading", Math.round(r.hd) + "°"], ["Destination", r.x], ["MMSI", r.id], ["Source", r.src]]); },
+  radio: p => { const s = raw.radio[p.id]; tries.n = 0; list = [s, ...raw.radio.filter(x => x !== s && km([x.lon, x.lat], [s.lon, s.lat]) < 60).slice(0, 15)]; tune(0); }, quakes: p => info("Magnitude " + (+p.m).toFixed(1), p.t, [["Time", new Date(p.at * 1000).toLocaleString("en-GB")], ["Source", "USGS"]]), iss: p => info("Space station", "", [["Altitude", Math.round(p.alt) + " km"], ["Speed", Math.round(p.vel).toLocaleString("en") + " km/h"]]) };
+const order = ["cams", "flights", "ships", "iss", "radio", "camsC", "quakes"];
+map.on("click", e => { const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: order }); hit.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id)); if (hit[0]) click[hit[0].layer.id](hit[0].properties, e); });
+let wide = true;
+let hov = 0; map.on("mousemove", e => { const n = performance.now(); if (n - hov < 80) return; hov = n; map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: order }).length ? "pointer" : ""; });
+$("boot").style.opacity = 0; requestAnimationFrame(frame);
+move({ center: [4.5, 25], zoom: fitZoom() }, 2400); sweep();
+for (const k in on) layer(k, on[k]);
+(async () => { for (;;) { await poll(); await sleep(600); } })();
+setInterval(() => { if (document.hidden || paused) return; for (const k in LY) if (on[k] && LY[k].every && Date.now() - (last[k] || 0) > LY[k].every * 1000) load(k); const c = map.getCenter().wrap(); $("pos").textContent = `${deg(c.lat, c.lng)}   zoom ${map.getZoom().toFixed(1)}`; const d = new Date(); $("clk").textContent = d.toLocaleTimeString("en-GB") + "   UTC " + d.toISOString().slice(11, 16); }, 1000);
+setInterval(() => { if (document.hidden || paused) return; drawMoving("ships"); const n = raw.flights?.length || 0, t = Date.now(); if (n < 2500 || t - (drawMoving.t || 0) > 3500) { drawMoving.t = t; drawMoving("flights"); } }, 1000);
+map.on("moveend", () => { for (const k of ["flights", "ships"]) if (on[k] && ((map.getZoom() >= 4 && Date.now() - (last[k] || 0) > 5000) || wide !== map.getZoom() < 5)) load(k); wide = map.getZoom() < 5; });
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Jarvis</title>
+<style>
+  :root { --c:#39d5ff; --bg:#05080f; --line:rgba(57,213,255,.22); --dim:#6c87a3; }
+  * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent; }
+  body { background:radial-gradient(circle at 50% 18%, #0b1d33, var(--bg) 60%); color:#d8ecff; min-height:100vh;
+    font:15px/1.4 system-ui, sans-serif; padding:calc(18px + env(safe-area-inset-top)) 16px 24px; }
+  h1 { text-align:center; letter-spacing:.5em; font:700 15px Consolas, monospace; color:var(--c); text-shadow:0 0 14px var(--c); }
+  .orb { width:130px; height:130px; margin:22px auto 10px; border-radius:50%; border:2px solid var(--c); position:relative;
+    box-shadow:0 0 30px rgba(57,213,255,.35), inset 0 0 30px rgba(57,213,255,.25); }
+  .orb::before, .orb::after { content:""; position:absolute; inset:14px; border-radius:50%; border:2px solid transparent; border-top-color:var(--c); animation:spin 2.4s linear infinite; }
+  .orb::after { inset:30px; animation-duration:1.4s; animation-direction:reverse; }
+  .orb.busy::before { animation-duration:.6s; } .orb.off { border-color:#334; box-shadow:none; } .orb.off::before, .orb.off::after { border-top-color:#334; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #state { text-align:center; font:600 11px Consolas, monospace; letter-spacing:.35em; color:var(--dim); }
+  .card { border:1px solid var(--line); background:rgba(8,16,28,.75); border-radius:14px; padding:12px 14px; margin-top:16px; }
+  .card small { color:var(--dim); font:10px Consolas, monospace; letter-spacing:.3em; }
+  #you, #reply { margin-top:4px; min-height:20px; } #reply { color:#fff; }
+  form { display:flex; gap:8px; margin-top:16px; }
+  input { flex:1; background:#0a1526; border:1px solid var(--line); color:#fff; border-radius:12px; padding:14px; font-size:16px; outline:none; }
+  input:focus { border-color:var(--c); }
+  button { background:var(--c); color:#02101c; border:0; border-radius:12px; padding:0 18px; font-weight:700; font-size:15px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
+  .grid button { background:#0a1526; color:#d8ecff; border:1px solid var(--line); padding:13px 8px; font-weight:500; font-size:14px; }
+  .grid button:active { background:rgba(57,213,255,.2); }
+  .tip { color:var(--dim); font-size:12px; text-align:center; margin-top:14px; }
+</style>
+</head>
+<body>
+  <h1>J.A.R.V.I.S</h1>
+  <div class="orb off" id="orb"></div>
+  <div id="state">CONNECTING…</div>
+  <div class="card"><small>YOU</small><div id="you">–</div></div>
+  <div class="card"><small>JARVIS</small><div id="reply">–</div></div>
+  <form id="f"><input id="q" placeholder="Say something to Jarvis…" autocomplete="off" enterkeyhint="send"><button>▶</button></form>
+  <div class="grid">
+    <button data-c="play mf doom on spotify">🎵 MF DOOM</button>
+    <button data-c="pause">⏯ Pause</button>
+    <button data-c="lights red">🔴 Lights red</button>
+    <button data-c="lights off">💡 Lights off</button>
+    <button data-c="protocol geeked">💜 Protocol Geeked</button>
+    <button data-c="protocol claude">🟠 Protocol Claude</button>
+    <button data-c="mute discord">🎙 Discord mute</button>
+    <button data-c="game time">🎮 Game time</button>
+  </div>
+  <div class="tip">Tip: tap the 🎤 on your keyboard to dictate.</div>
+<script>
+const k = new URLSearchParams(location.search).get("k") || localStorage.getItem("jk") || "";
+if (k) localStorage.setItem("jk", k);
+const $ = id => document.getElementById(id);
+async function send(text) {
+  if (!text.trim()) return;
+  $("you").textContent = text; $("reply").textContent = "…";
+  try { await fetch(`/cmd?k=${encodeURIComponent(k)}&text=${encodeURIComponent(text)}`, { method: "POST" }); } catch (e) { $("reply").textContent = "No connection to your PC."; }
+}
+$("f").onsubmit = e => { e.preventDefault(); send($("q").value); $("q").value = ""; $("q").blur(); };
+document.querySelectorAll(".grid button").forEach(b => b.onclick = () => send(b.dataset.c));
+async function poll() {
+  try {
+    const r = await fetch(`/status?k=${encodeURIComponent(k)}`, { cache: "no-store" });
+    if (r.status === 403) { $("state").textContent = "WRONG PIN"; }
+    else { const d = await r.json();
+      $("state").textContent = (d.state || "?").toUpperCase(); $("orb").className = "orb" + (d.state === "off" ? " off" : d.state === "idle" ? "" : " busy");
+      if (d.reply) $("reply").textContent = d.reply; if (d.user) $("you").textContent = d.user; }
+  } catch (e) { $("state").textContent = "PC OFFLINE"; $("orb").className = "orb off"; }
+  setTimeout(poll, 1200);
+}
+poll();
+</script>
+</body>
+</html>

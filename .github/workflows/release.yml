@@ -1,0 +1,53 @@
+# Builds the installer, tries it on a clean Windows PC, and publishes it when everything works.
+# Runs for a version tag (v1.0.0) or by hand on the Actions page (test only).
+name: Installer
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: pwsh
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.1' }
+          "VERSION=$v" >> $env:GITHUB_ENV
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" -V2 "-DVERSION=$v" installer\jarvis.nsi
+          if ($LASTEXITCODE) { exit 1 }
+          $f = "dist\JARVIS-Setup-$v.exe"
+          "$((Get-FileHash $f).Hash.ToLower())  JARVIS-Setup-$v.exe" | Set-Content "$f.sha256"
+      - name: Install, start, update and remove on this Windows
+        shell: pwsh
+        run: ./installer/test-windows.ps1 -Exe "dist\JARVIS-Setup-$env:VERSION.exe" *>&1 | Tee-Object test.log
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = (Get-Content "dist\JARVIS-Setup-$env:VERSION.exe.sha256").Split(' ')[0]
+          @"
+          Download **JARVIS-Setup-$env:VERSION.exe** below and follow the [install guide](https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/INSTALL.md).
+
+          Windows shows "Windows protected your PC", because the installer has no paid certificate: click **More info**, then **Run anyway**.
+
+          This file was installed, started, updated and removed on a clean Windows machine before it was published.
+          SHA-256: ``$sha``
+          "@ | Set-Content notes.md
+          gh release create $env:GITHUB_REF_NAME "dist\JARVIS-Setup-$env:VERSION.exe" "dist\JARVIS-Setup-$env:VERSION.exe.sha256" --title "JARVIS $env:VERSION" --notes-file notes.md
+      - name: Leave the reason with the commit
+        if: failure()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $t = if (Test-Path test.log) { (Get-Content test.log -Tail 70) -join "`n" } else { 'The build itself failed.' }
+          @{ body = "Installer test failed:`n``````n$t`n``````" } | ConvertTo-Json | gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:GITHUB_SHA/comments" --input -

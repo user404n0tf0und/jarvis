@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS · Office</title>
+<!-- Office art, layout and characters: Pixel Agents (MIT, Pablo De Lucca, github.com/pixel-agents-hq/pixel-agents);
+     its character art is based on JIK-A-4's Metro City pack. Engine below is Jarvis' own. -->
+<style>
+html, body { margin: 0; height: 100%; background: #0a0d16; color: #e8eefc; font: 13px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+#top { position: absolute; left: 14px; right: 14px; top: 10px; display: flex; align-items: center; gap: 12px; z-index: 3; }
+#top b { font: 800 12px Consolas, monospace; letter-spacing: .3em; }
+#mt { color: #93a3c4; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ms { font: 700 11px Consolas, monospace; color: #4fd8ff; }
+#top a { color: #93a3c4; text-decoration: none; font: 700 11px Consolas, monospace; border: 1px solid rgba(120,170,255,.25); padding: 4px 9px; border-radius: 7px; }
+.embed #top { display: none; }
+#wrap { position: absolute; inset: 0; display: grid; place-items: center; }
+#stage { position: relative; }
+canvas { display: block; image-rendering: pixelated; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+#ov { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, -100%); font: 700 10px Consolas, monospace; padding: 1px 6px; border-radius: 5px; background: rgba(8, 12, 22, .78); white-space: nowrap; border: 1px solid rgba(255,255,255,.12); }
+.bub { position: absolute; transform: translate(-50%, -100%); max-width: 230px; background: #fffdf5; color: #1d2433; font: 600 11px/1.3 "Segoe UI", sans-serif; padding: 5px 9px; border-radius: 9px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.bub::after { content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-top-color: #fffdf5; border-bottom: 0; }
+.bub.meet { background: #e9f4ff; } .bub.meet::after { border-top-color: #e9f4ff; }
+.bub.err { background: #ffe6ea; color: #7a1222; } .bub.err::after { border-top-color: #ffe6ea; }
+#card { position: absolute; display: none; width: 320px; background: rgba(12,17,30,.97); border: 1px solid rgba(120,170,255,.25); border-radius: 12px; padding: 12px; z-index: 5; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+#card h3 { margin: 0; font-size: 15px; } #cR { color: #93a3c4; font-size: 12px; margin: 2px 0 6px; }
+#cM { font: 600 11px Consolas, monospace; margin-bottom: 8px; }
+#cL { max-height: 180px; overflow: auto; font: 11px Consolas, monospace; color: #c9d4ea; }
+#cL div { padding: 2px 0; border-bottom: 1px dashed rgba(255,255,255,.06); }
+#card .row { display: flex; gap: 8px; margin-top: 10px; }
+#card button { flex: 1; height: 30px; border-radius: 8px; border: 1px solid rgba(120,170,255,.25); background: rgba(255,255,255,.05); color: inherit; cursor: pointer; }
+#cF { color: #ffb3bd; border-color: rgba(255,93,115,.45) !important; }
+#credit { position: absolute; right: 12px; bottom: 8px; font: 10px Consolas, monospace; color: #4a5672; }
+</style>
+</head>
+<body>
+<div id="top"><b>OFFICE</b><span id="mt">waiting for a mission…</span><span id="ms"></span><a href="/mission">⇄ MISSION CONTROL</a></div>
+<div id="wrap"><div id="stage"><canvas id="c"></canvas><div id="ov"></div></div></div>
+<div id="card"><h3 id="cN"></h3><div id="cR"></div><div id="cM"></div><div id="cL"></div><div class="row"><button id="cX">Close</button><button id="cF">🔥 Fire</button></div></div>
+<div id="credit">art: Pixel Agents (MIT) · Metro City by JIK-A-4</div>
+<script>
+if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+const C = document.getElementById("c"), g = C.getContext("2d"), OV = document.getElementById("ov");
+const IMG = {}, T = 16, CAST = 12;
+let L = null, SCALE = 3, people = {}, order = [], ghosts = [], missionId = -1, seq = 0, inMeeting = false, confetti = [], planes = [];
+const load = n => new Promise(r => { const i = new Image(); i.onload = () => { IMG[n] = i; r(); }; i.onerror = r; i.src = "/office/" + n + ".png"; });
+
+// visible-grid places (col, row, facing)
+const DESK_SEATS = [
+  { c: 3, r: 6, dir: "up", pc: { c: 3, r: 4 } }, { c: 7, r: 6, dir: "up", pc: { c: 7, r: 4 } },
+  { c: 3, r: 8, dir: "right" }, { c: 7, r: 8, dir: "left" }, { c: 3, r: 10, dir: "right" }, { c: 7, r: 10, dir: "left" }];
+const LOUNGE = [{ c: 14, r: 5, dir: "down" }, { c: 15, r: 5, dir: "down" }, { c: 13, r: 6, dir: "right" }, { c: 16, r: 6, dir: "left" },
+  { c: 14, r: 8, dir: "up" }, { c: 15, r: 8, dir: "up" }, { c: 13, r: 7, dir: "right" }, { c: 16, r: 7, dir: "left" }];
+const SHELVES = [{ c: 2, r: 3, dir: "up" }, { c: 3, r: 3, dir: "up" }, { c: 7, r: 3, dir: "up" }, { c: 8, r: 3, dir: "up" }];
+const COFFEE = [{ c: 2, r: 11, dir: "left" }, { c: 2, r: 12, dir: "left" }, { c: 12, r: 6, dir: "right" }];
+const DOOR = { c: 18, r: 11 }, STANDS = [{ c: 12, r: 8 }, { c: 11, r: 5 }, { c: 17, r: 10 }, { c: 12, r: 10 }];
+const ROWDIR = { down: 0, up: 1, right: 2, left: 2 };
+
+function fit() {
+  const em = document.body.classList.contains("embed"), aw = innerWidth - 24, ah = innerHeight - (em ? 16 : 70);
+  SCALE = Math.max(1, Math.floor(Math.min(aw / L.w, ah / L.h) * 2) / 2);
+  C.width = L.w; C.height = L.h; C.style.width = L.w * SCALE + "px"; C.style.height = L.h * SCALE + "px";
+  document.getElementById("stage").style.marginTop = em ? "0" : "40px";
+}
+
+// ---------- pathfinding on the walk grid (seats on sofas/benches are entered from their free neighbour)
+function walkable(c, r) { return r >= 0 && c >= 0 && r < L.walk.length && c < L.walk[0].length && L.walk[r][c] === 1; }
+function path(from, to) {
+  const key = (c, r) => c + "," + r, q = [[from.c, from.r]], prev = { [key(from.c, from.r)]: null };
+  const goal = (c, r) => c === to.c && r === to.r;
+  while (q.length) { const [c, r] = q.shift(); if (goal(c, r)) break;
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nc = c + dc, nr = r + dr, k = key(nc, nr);
+      if (k in prev || !(walkable(nc, nr) || goal(nc, nr))) continue; prev[k] = [c, r]; q.push([nc, nr]); } }
+  if (!(key(to.c, to.r) in prev)) return [to];
+  const out = []; let cur = [to.c, to.r]; while (cur) { out.unshift({ c: cur[0], r: cur[1] }); cur = prev[key(cur[0], cur[1])]; } return out.slice(1);
+}
+
+// ---------- people
+function charOf(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % CAST; }
+function freeSeat(list, self) {  // a seat is taken as soon as someone heads for it (home or current spot)
+  return list.find(s => !Object.values(people).some(p => p !== self && !p.gone && (p.home === s || p.spot === s))); }
+function spawn(id, name, role) {
+  const p = { id, name, role, model: "", look: charOf(id), c: DOOR.c, r: DOOR.r, x: DOOR.c * T, y: DOOR.r * T, route: [], dir: "up", state: "walk",
+    anim: "idle", seat: null, home: null, hist: [], bubble: "", bt: 0, bcls: "", mood: 0, gen: 1, el: {}, alpha: 0 };
+  p.home = freeSeat(DESK_SEATS) || freeSeat(LOUNGE) || STANDS[order.length % STANDS.length];
+  people[id] = p; order.push(id);
+  if (inMeeting) goMeet(p); else goHome(p);
+  say(p, "hi! 👋", 2200);
+}
+function goTo(p, spot, then) { p.route = path({ c: p.c, r: p.r }, spot); p.spot = spot; p.then = then; p.state = "walk"; p.seat = null; }
+function goHome(p) { if (p.home) goTo(p, p.home, () => { p.seat = DESK_SEATS.includes(p.home) || LOUNGE.includes(p.home) ? p.home : null; p.dir = p.home.dir || "down"; p.state = "sit"; }); }
+function goMeet(p) { const s = (LOUNGE.includes(p.home) ? p.home : freeSeat(LOUNGE, p)) || STANDS[order.indexOf(p.id) % STANDS.length]; goTo(p, s, () => { p.seat = LOUNGE.includes(s) ? s : null; p.dir = s.dir || "right"; p.state = "sit"; }); }
+function errand(p, list, anim, ms) { if (inMeeting || p.state === "leave") return; const s = list[order.indexOf(p.id) % list.length];
+  goTo(p, s, () => { p.dir = s.dir; p.state = "stand"; p.anim = anim; clearTimeout(p.tm); p.tm = setTimeout(() => { p.anim = "idle"; goHome(p); }, ms); }); }
+function say(p, text, ms = 4000, cls = "") { p.act = performance.now(); p.bubble = text; p.bt = performance.now() + Math.max(ms, 3000); p.bcls = cls; }
+function work(p, ms = 6000) { p.anim = "type"; clearTimeout(p.wt); p.wt = setTimeout(() => { if (p.anim === "type") p.anim = "idle"; }, ms); }
+
+function step(p, dt) {
+  if (p.alpha < 1 && p.state !== "leave") p.alpha = Math.min(1, p.alpha + dt / 400);
+  if (p.state !== "walk" && p.state !== "leave") return;
+  const nxt = p.route[0];
+  if (!nxt) { if (p.state === "leave") { p.alpha -= dt / 500; if (p.alpha <= 0) p.gone = true; return; }
+    p.state = "stand"; const f = p.then; p.then = null; if (f) f(); return; }
+  const tx = nxt.c * T, ty = nxt.r * T, sp = dt * 0.055, dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+  if (Math.abs(dx) > Math.abs(dy)) p.dir = dx > 0 ? "right" : "left"; else if (dy) p.dir = dy > 0 ? "down" : "up";
+  if (d <= sp) { p.x = tx; p.y = ty; p.c = nxt.c; p.r = nxt.r; p.route.shift(); } else { p.x += dx / d * sp; p.y += dy / d * sp; }
+}
+function frameOf(p, t) {
+  if (p.state === "walk" || p.state === "leave") return [0, 1, 2, 1][Math.floor(t / 140) % 4];
+  if (p.anim === "type") return 3 + Math.floor(t / 180) % 2;
+  if (p.anim === "read") return 5 + Math.floor(t / 600) % 2;
+  if (p.state === "sit" && p.seat) return 7;
+  return 1;
+}
+function drawPerson(p, t) {
+  const sheet = IMG["char" + p.look]; if (!sheet) return;
+  const fr = frameOf(p, t), row = ROWDIR[p.dir] ?? 0, mir = p.dir === "left";
+  let x = Math.round(p.x), y = Math.round(p.y) + T - 32;
+  if (p.state === "sit" && p.seat && p.dir === "up") y -= 3;
+  if (p.cheer > 0) y -= Math.abs(Math.sin(t / 90)) * 3;
+  g.save(); g.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+  if (mir) { g.translate(x + 16, y); g.scale(-1, 1); g.drawImage(sheet, fr * 16, row * 32, 16, 32, 0, 0, 16, 32); }
+  else g.drawImage(sheet, fr * 16, row * 32, 16, 32, x, y, 16, 32);
+  if (p.box && mir) { g.fillStyle = "#c89b5f"; g.fillRect(3, 19, 10, 7); g.fillStyle = "#a07a45"; g.fillRect(3, 19, 10, 2); }
+  g.restore();
+  if (p.box && !mir) { g.fillStyle = "#c89b5f"; g.fillRect(x + 3, y + 19, 10, 7); g.fillStyle = "#a07a45"; g.fillRect(x + 3, y + 19, 10, 2); }
+  if (p.mood > performance.now()) { g.fillStyle = "#ff5d73"; g.fillRect(x + 7, y - 3, 2, 5); g.fillRect(x + 7, y + 3, 2, 1); }
+}
+
+// ---------- scene
+function draw(t) {
+  g.clearRect(0, 0, L.w, L.h); g.fillStyle = "#111523"; g.fillRect(0, 0, L.w, L.h);
+  g.drawImage(IMG.bg, 0, 0);
+  const all = order.map(id => people[id]).filter(Boolean).concat(ghosts);
+  const typing = new Set(all.filter(p => p.state === "sit" && p.anim === "type" && p.seat && p.seat.pc).map(p => p.seat.pc.c + "," + p.seat.pc.r));
+  const items = [];
+  for (const w of L.walls) items.push({ z: w.z, d: () => g.drawImage(IMG[w.s], w.x, w.y) });
+  for (const f of L.furniture) items.push({ z: f.z, d: () => {
+    let im = IMG[f.s];
+    if (f.t === "PC_FRONT_OFF" && typing.has(f.col + "," + f.row)) im = IMG["PC_FRONT_ON_" + (1 + Math.floor(t / 220) % 3)] || im;
+    g.drawImage(im, f.x, f.y); } });
+  for (const p of all) items.push({ z: Math.round(p.y) + T + .5, d: () => drawPerson(p, t) });
+  items.sort((a, b) => a.z - b.z).forEach(i => i.d());
+  planes = planes.filter(q => q.t < 1);
+  for (const q of planes) { q.t += 0.02; const x = q.a.x + 8 + (q.b.x - q.a.x) * q.t, y = q.a.y - 10 + (q.b.y - q.a.y) * q.t - Math.sin(q.t * Math.PI) * 22;
+    g.fillStyle = "#fffbe8"; g.fillRect(x - 3, y - 1, 7, 3); g.fillStyle = "#cfc7b0"; g.fillRect(x - 3, y + 2, 7, 1); }
+  confetti = confetti.filter(c => c.y < L.h);
+  for (const c of confetti) { c.y += c.v; c.x += Math.sin((c.y + c.s) / 10) * .5; g.fillStyle = c.c; g.fillRect(c.x, c.y, 2, 3); }
+}
+function el(p, k, cls) { if (!p.el[k]) { const e = document.createElement("div"); e.className = cls; OV.appendChild(e); p.el[k] = e; } return p.el[k]; }
+const PCOL = m => { m = (m || "").toLowerCase(); return /claude|haiku|sonnet|opus/.test(m) ? "#ff9466" : /gemini/.test(m) ? "#6aa8ff" : /openrouter/.test(m) ? "#b18cff" : /nvidia/.test(m) ? "#7ed957" : /groq/.test(m) ? "#ff8a3d" : "#c9d4ea"; };
+function overlay() {
+  const now = performance.now();
+  for (const p of order.map(id => people[id]).concat(ghosts)) { if (!p) continue;
+    const hx = (p.x + 8) * SCALE, hy = (p.y + T - 32 - 1 - (p.state === "sit" && p.dir === "up" ? 3 : 0)) * SCALE;
+    const tag = el(p, "tag", "tag"); tag.textContent = p.name; tag.style.color = PCOL(p.model); tag.style.left = hx + "px"; tag.style.top = hy + "px";
+    const active = now - (p.act || 0) < 7000 || p === hoverP || p === sel || p.state === "walk";
+    tag.style.opacity = active ? p.alpha : 0; tag.title = p.model;
+    const b = el(p, "bub", "bub"); if (p.bubble && p.bt > now) { b.textContent = p.bubble; b.className = "bub " + p.bcls; b.style.display = "block";
+      b.style.left = hx + "px"; b.style.top = (hy - 18) + "px"; } else b.style.display = "none";
+    if (p.gone) { Object.values(p.el).forEach(e => e.remove()); p.el = {}; } }
+}
+
+// ---------- events from Jarvis
+function onEvent(e) {
+  if (e.kind === "meeting") { inMeeting = e.state === "start";
+    order.forEach((id, k) => { const p = people[id]; if (!p) return; clearTimeout(p.tm); setTimeout(() => inMeeting ? goMeet(p) : goHome(p), k * 200); }); return; }
+  if (e.kind === "agent") { if (!people[e.agent]) spawn(e.agent, e.name, e.role); return; }
+  const p = people[e.agent] || people.main; if (!p) return;
+  if (e.kind === "model") { p.model = e.model; return; }
+  if (e.kind === "detail") return;
+  if (e.kind === "agent_done") { if (e.ok) { p.cheer = 1400; say(p, "done! ☕", 2600); setTimeout(() => errand(p, COFFEE, "idle", 3500), 1200); }
+    else { p.mood = performance.now() + 4000; say(p, "it isn't working…", 3500, "err"); } return; }
+  if (e.kind !== "log") return;
+  p.hist.push(e.text); if (p.hist.length > 60) p.hist.shift();
+  const tag = e.tag;
+  if (tag === "meet") return say(p, e.text, 6500, "meet");
+  if (["read", "search", "web"].includes(tag)) { say(p, (tag === "web" ? "🔎 " : "📖 ") + e.text.replace(/^(zoekt op het web|searching the web):\s*/, ""), 4500); return errand(p, SHELVES, "read", 4200); }
+  if (tag === "spawn") { say(p, e.text, 2800); const to = people[e.to]; if (to) planes.push({ a: p, b: to, t: 0 }); return; }
+  if (tag === "err") { p.mood = performance.now() + 4000; return say(p, e.text, 4500, "err"); }
+  say(p, e.text, 3200);
+  if (["write", "edit", "bash", "plan", "think", "test"].includes(tag)) { if (p.state === "sit") work(p); else if (p.state === "stand" && !p.tm) goHome(p); }
+}
+function fire(p) {
+  const old = { ...p, el: {}, route: [], hist: [], box: true, seat: null, state: "stand", alpha: 1 };
+  ghosts.push(old); say(old, "well, bye then 📦", 3000); goTo(old, DOOR, null); old.state = "leave";
+  Object.values(p.el).forEach(e => e.remove()); p.el = {};
+  p.look = (p.look + 1 + Math.floor(Math.random() * (CAST - 1))) % CAST; p.gen++; p.name = p.name.replace(/ v\d+$/, "") + " v" + p.gen;
+  p.c = DOOR.c; p.r = DOOR.r; p.x = DOOR.c * T; p.y = DOOR.r * T; p.alpha = 0; p.route = []; p.state = "stand";
+  setTimeout(() => { goHome(p); say(p, "hi! I'm the new one 👋", 3000); }, 1500);
+}
+
+// ---------- input
+let sel = null, hoverP = null;
+function pick(ev) { const r = C.getBoundingClientRect(), mx = (ev.clientX - r.left) / SCALE, my = (ev.clientY - r.top) / SCALE;
+  let best = null, bd = 14; for (const id of order) { const p = people[id]; if (!p) continue; const d = Math.hypot(p.x + 8 - mx, p.y + T - 16 - my); if (d < bd) { bd = d; best = p; } } return best; }
+C.addEventListener("mousemove", ev => { hoverP = pick(ev); C.style.cursor = hoverP ? "pointer" : "default"; });
+C.addEventListener("click", ev => { sel = pick(ev); const card = document.getElementById("card"); if (!sel) return card.style.display = "none";
+  document.getElementById("cN").textContent = sel.name; document.getElementById("cR").textContent = sel.role || "";
+  const m = document.getElementById("cM"); m.textContent = sel.model ? "🔌 " + sel.model : "🔌 no model yet"; m.style.color = PCOL(sel.model);
+  document.getElementById("cL").innerHTML = sel.hist.slice(-14).reverse().map(s => "<div>" + s.replace(/</g, "&lt;") + "</div>").join("") || "<div>nothing done yet</div>";
+  card.style.left = Math.min(innerWidth - 340, ev.clientX + 14) + "px"; card.style.top = Math.min(innerHeight - 300, ev.clientY - 10) + "px"; card.style.display = "block";
+  document.getElementById("cF").style.display = sel.id === "main" ? "none" : ""; });
+document.getElementById("cX").onclick = () => { document.getElementById("card").style.display = "none"; sel = null; };
+document.getElementById("cF").onclick = () => { if (sel) fire(sel); document.getElementById("card").style.display = "none"; sel = null; };
+
+// ---------- loop & polling
+let last = performance.now();
+function loop(t) { const dt = Math.min(50, t - last); last = t;
+  for (const p of order.map(id => people[id]).concat(ghosts)) { if (!p) continue; step(p, dt); if (p.cheer > 0) p.cheer -= dt; }
+  ghosts = ghosts.filter(x => !x.gone || (Object.values(x.el).forEach(e => e.remove()), false));
+  draw(t); overlay(); requestAnimationFrame(loop); }
+async function poll() {
+  try {
+    const d = await (await fetch("/events?since=" + seq, { cache: "no-store" })).json();
+    if (d.mission && d.mission.id !== missionId && d.mission.id > 0) {
+      missionId = d.mission.id; seq = 0; inMeeting = false;
+      order.forEach(id => { const p = people[id]; if (p) Object.values(p.el).forEach(e => e.remove()); }); people = {}; order = [];
+      document.getElementById("mt").textContent = d.mission.title; return setTimeout(poll, 50); }
+    for (const e of d.events) { if (e.mission !== missionId) continue;
+      if (e.kind === "finish" && e.ok) { for (let k = 0; k < 140; k++) confetti.push({ x: Math.random() * L.w, y: -Math.random() * 100, v: .5 + Math.random(), s: Math.random() * 6, c: ["#4fd8ff", "#ff9466", "#45e39a", "#b18cff", "#ffd34f"][k % 5] });
+        order.forEach(id => { const p = people[id]; if (p) { p.cheer = 2400; say(p, "🎉", 2400); } }); }
+      onEvent(e); }
+    seq = d.seq; if (d.mission) document.getElementById("ms").textContent = { running: "● LIVE", done: "✓ COMPLETE", failed: "✕ FAILED" }[d.mission.state] || "";
+  } catch (err) {}
+  setTimeout(poll, 300);
+}
+(async () => {
+  L = await (await fetch("/office/layout.json", { cache: "no-store" })).json();
+  const names = new Set(["bg", "PC_FRONT_ON_1", "PC_FRONT_ON_2", "PC_FRONT_ON_3"]);
+  L.walls.forEach(w => names.add(w.s)); L.furniture.forEach(f => names.add(f.s)); for (let i = 0; i < CAST; i++) names.add("char" + i);
+  await Promise.all([...names].map(load));
+  fit(); addEventListener("resize", fit); requestAnimationFrame(loop); poll();
+})();
+</script>
+</body>
+</html>

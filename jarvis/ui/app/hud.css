@@ -1,0 +1,29 @@
+/* Shared look of the JARVIS app */
+:root {
+  --void: #02070d; --glass: rgba(4, 20, 32, .72); --solid: #051521; --line: rgba(95, 225, 255, .28); --hair: rgba(95, 225, 255, .13);
+  --cy: #5fe1ff; --ice: #dff8ff; --dim: #86b4c6; --amber: #ffa53d; --red: #ff6a4d; --ok: #53f0bd;
+  --f: Bahnschrift, "DIN Alternate", "Segoe UI Variable", "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--void); color: var(--ice); font: 15px/1.45 var(--f); font-variant-numeric: tabular-nums; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+:focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.pn { position: relative; background: var(--glass); padding: 18px 20px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 18px 100%, 0 calc(100% - 18px)); }
+.pn::before { content: ""; position: absolute; inset: 0; pointer-events: none; border: 1px solid var(--line); opacity: .75;
+  background: linear-gradient(225deg, var(--cy) 0 13px, transparent 13px) top right / 19px 19px no-repeat, linear-gradient(45deg, var(--cy) 0 13px, transparent 13px) bottom left / 19px 19px no-repeat; }
+h1 { margin: 0; font-size: 30px; font-weight: 300; line-height: 1.15; } h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; color: var(--cy); }
+p { margin: 0; } .dim { color: var(--dim); } small { font-size: 13px; color: var(--dim); }
+.bt { padding: 9px 15px; border: 1px solid var(--line); background: rgba(95, 225, 255, .04); white-space: nowrap; }
+.bt:hover { border-color: var(--cy); background: rgba(95, 225, 255, .12); } .bt:disabled { opacity: .4; cursor: default; }
+.bt.go { border-color: var(--cy); background: rgba(95, 225, 255, .18); } .bt.bad { border-color: rgba(255, 106, 77, .5); color: #ffb9a8; }
+.in { width: 100%; height: 40px; padding: 0 12px; background: rgba(0, 0, 0, .3); border: 1px solid var(--line); outline: 0; } textarea.in { height: auto; padding: 10px 12px; resize: vertical; }
+.in:focus { border-color: var(--cy); } select.in option { background: var(--solid); } .in::placeholder { color: var(--dim); }
+.sw { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 10px 0; border-bottom: 1px solid var(--hair); cursor: pointer; } .sw:last-child { border: 0; }
+.sw input { appearance: none; flex: none; width: 44px; height: 22px; margin: 0; border: 1px solid var(--line); position: relative; cursor: pointer; }
+.sw input::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 14px; background: var(--dim); transition: transform .15s; }
+.sw input:checked { border-color: var(--cy); background: rgba(95, 225, 255, .18); } .sw input:checked::after { transform: translateX(20px); background: var(--cy); }
+input[type=range] { width: 100%; accent-color: var(--cy); height: 22px; margin: 0; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; transition: none !important; } }

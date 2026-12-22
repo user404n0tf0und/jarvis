@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JARVIS · Mission Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  --bg: #070b14; --panel: rgba(16, 23, 38, .78); --panel2: rgba(22, 31, 50, .9); --line: rgba(120, 170, 255, .12);
+  --line2: rgba(120, 170, 255, .22); --text: #e8eefc; --dim: #93a3c4; --faint: #5d6b88; --cyan: #4fd8ff; --ok: #45e39a;
+  --err: #ff5d73; --warn: #ffb347; --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+  --groq: #ff8a3d; --gemini: #6aa8ff; --claude: #ff9466; --openrouter: #b18cff; --nvidia: #7ed957; --local: #9aa6bd;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13px/1.45 "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif; overflow: hidden; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(1200px 600px at 15% -10%, rgba(79, 216, 255, .10), transparent 60%),
+              radial-gradient(900px 500px at 110% 110%, rgba(177, 140, 255, .10), transparent 60%); }
+button, select, input { font: inherit; color: inherit; }
+.app { position: relative; display: grid; height: 100%; grid-template-rows: 58px 1fr 56px; gap: 10px; padding: 10px 12px; }
+
+/* ---------- header */
+header { display: flex; align-items: center; gap: 14px; padding: 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px); }
+.logo { display: flex; align-items: center; gap: 10px; font: 800 13px var(--mono); letter-spacing: .32em; }
+.reactor { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--cyan); box-shadow: 0 0 14px var(--cyan), inset 0 0 8px var(--cyan); position: relative; }
+.reactor::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #dff8ff; box-shadow: 0 0 10px #fff; }
+.run .reactor { animation: spin 2.2s linear infinite; border-style: dashed; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mtitle { flex: 1; min-width: 0; }
+.mtitle b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mtitle span { color: var(--faint); font: 11px var(--mono); }
+.pill { font: 700 11px var(--mono); letter-spacing: .14em; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line2); color: var(--dim); }
+.pill.run { color: var(--cyan); border-color: rgba(79, 216, 255, .5); background: rgba(79, 216, 255, .08); }
+.pill.run::before { content: "● "; animation: blink 1s steps(2) infinite; }
+.pill.ok { color: var(--ok); border-color: rgba(69, 227, 154, .5); } .pill.fail { color: var(--err); border-color: rgba(255, 93, 115, .5); }
+@keyframes blink { 50% { opacity: .2; } }
+.stats { display: flex; gap: 6px; }
+.stat { padding: 4px 12px; border-left: 1px solid var(--line); text-align: right; }
+.stat b { display: block; font: 700 17px var(--mono); }
+.stat span { font: 10px var(--mono); color: var(--faint); letter-spacing: .12em; }
+.modes { display: flex; gap: 6px; }
+.chip { padding: 6px 11px; border-radius: 9px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line2); cursor: pointer; font: 700 11px var(--mono); letter-spacing: .06em; white-space: nowrap; }
+.chip:hover { background: rgba(255, 255, 255, .09); }
+
+/* ---------- main grid */
+main { display: grid; grid-template-columns: 1fr 440px; gap: 10px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(12px); min-height: 0; display: flex; flex-direction: column; }
+.ph { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font: 700 11px var(--mono); letter-spacing: .16em; color: var(--dim); }
+.ph .sp { flex: 1; }
+.tabs { display: flex; gap: 4px; }
+.tab { padding: 4px 10px; border-radius: 7px; cursor: pointer; color: var(--faint); }
+.tab.on { background: rgba(79, 216, 255, .12); color: var(--cyan); }
+#left { position: relative; }
+#teamV { flex: 1; overflow: auto; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; align-content: start; }
+#officeV { flex: 1; border: 0; width: 100%; display: none; border-radius: 0 0 14px 14px; background: #0b0f1a; }
+
+/* ---------- agent card */
+.card { position: relative; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 12px 10px 74px; cursor: pointer; transition: border-color .2s, transform .2s; min-height: 132px; overflow: hidden; }
+.card:hover { border-color: var(--line2); transform: translateY(-1px); }
+.card.hot { border-color: rgba(79, 216, 255, .45); box-shadow: 0 0 0 1px rgba(79, 216, 255, .12), 0 8px 30px rgba(79, 216, 255, .07); }
+.card.done { opacity: .78; } .card.fail { border-color: rgba(255, 93, 115, .5); }
+.av { position: absolute; left: 12px; top: 12px; width: 48px; height: 96px; image-rendering: pixelated; background-size: 384px 288px; background-repeat: no-repeat; }
+.av.hot { animation: bob .5s steps(2) infinite; }
+@keyframes bob { 50% { transform: translateY(-2px); } }
+.nm { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.st { margin-left: auto; font: 700 10px var(--mono); letter-spacing: .12em; color: var(--cyan); }
+.card.done .st { color: var(--ok); } .card.fail .st { color: var(--err); }
+.role { color: var(--faint); font-size: 11.5px; margin: 1px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model { display: inline-flex; align-items: center; gap: 5px; font: 600 10.5px var(--mono); padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .05); border: 1px solid currentColor; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.model::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.now { margin-top: 8px; font-size: 12.5px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 36px; }
+.mini { margin-top: 6px; border-top: 1px dashed var(--line); padding-top: 5px; }
+.mini div { font: 11px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255, 255, 255, .04); }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), #b18cff); transition: width .5s; }
+.card.done .bar i { background: var(--ok); } .card.fail .bar i { background: var(--err); }
+.standby { grid-column: 1 / -1; display: grid; place-items: center; padding: 70px 20px; color: var(--faint); text-align: center; }
+.standby b { display: block; font: 800 22px var(--mono); letter-spacing: .3em; color: var(--dim); margin-bottom: 8px; }
+
+/* ---------- right column */
+#right, .panel, main > * { min-width: 0; }
+#right { display: grid; grid-template-rows: minmax(160px, 1.05fr) minmax(160px, 1fr) auto; gap: 10px; min-height: 0; }
+#code { flex: 1; margin: 0; padding: 10px 14px; overflow: hidden; font: 12px/1.5 var(--mono); color: #cfe3ff; white-space: pre; }
+#code .cur { display: inline-block; width: 7px; height: 14px; background: var(--cyan); vertical-align: -2px; animation: blink 1s steps(2) infinite; }
+#ftabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 6px 10px 0; }
+#ftabs span { font: 11px var(--mono); padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, .05); color: var(--dim); cursor: pointer; }
+#ftabs span.on { background: rgba(79, 216, 255, .15); color: var(--cyan); }
+#feed { flex: 1; overflow: auto; padding: 6px 8px; }
+.ev { display: grid; grid-template-columns: 44px 20px 1fr; gap: 6px; padding: 4px 6px; border-radius: 7px; align-items: start; }
+.ev:hover { background: rgba(255, 255, 255, .03); }
+.ev .t { font: 10.5px var(--mono); color: var(--faint); padding-top: 2px; }
+.ev .i { text-align: center; }
+.ev .w { font-size: 12px; min-width: 0; overflow-wrap: anywhere; }
+.ev .w b { font-weight: 700; margin-right: 6px; }
+.ev .w em { font-style: normal; font: 10px var(--mono); opacity: .9; margin-right: 6px; }
+.ev.err .w { color: #ffb3bd; } .ev.ok .w { color: #b8f5d6; }
+#usage { padding: 10px 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.u { background: rgba(255, 255, 255, .03); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; }
+.u .lb { display: flex; justify-content: space-between; font: 600 11px var(--mono); }
+.u .lb span { color: var(--dim); } .u .tr { height: 4px; border-radius: 3px; background: rgba(255, 255, 255, .06); margin: 5px 0 3px; overflow: hidden; }
+.u .tr i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+.u.mid .tr i { background: var(--warn); } .u.low .tr i { background: var(--err); }
+.u .sub { font: 10px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------- command bar */
+footer { display: flex; align-items: center; gap: 8px; padding: 0 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+#cmd { flex: 1; height: 36px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(0, 0, 0, .25); padding: 0 14px; outline: none; }
+#cmd:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(79, 216, 255, .12); }
+.btn { height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(255, 255, 255, .04); cursor: pointer; white-space: nowrap; }
+.btn:hover { background: rgba(255, 255, 255, .09); }
+.btn.go { background: linear-gradient(135deg, #1d8fd8, #6b5bff); border: 0; font-weight: 700; }
+.btn.stop { color: #ffb3bd; border-color: rgba(255, 93, 115, .45); }
+select.btn { max-width: 230px; }
+.sep { width: 1px; height: 26px; background: var(--line2); }
+
+/* ---------- drawer, toast, finish */
+#drawer { position: fixed; top: 10px; right: 10px; bottom: 10px; width: min(620px, 92vw); background: rgba(12, 17, 30, .97); border: 1px solid var(--line2); border-radius: 16px; transform: translateX(110%); transition: transform .25s ease; display: flex; flex-direction: column; z-index: 20; box-shadow: -20px 0 60px rgba(0, 0, 0, .5); }
+#drawer.on { transform: none; }
+#drawer .top { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+#drawer .av { position: static; flex: none; width: 32px; height: 64px; background-size: 256px 192px; }
+#dN { margin: 0; font-size: 17px; } #dR { color: var(--faint); font-size: 12px; }
+#dX { margin-left: auto; cursor: pointer; font-size: 18px; color: var(--dim); }
+#dM { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+#dl { flex: 1; overflow: auto; padding: 10px 14px 20px; }
+#dl .ev { grid-template-columns: 54px 20px 1fr; }
+#dl details { margin: 6px 0 6px 80px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255, 255, 255, .02); }
+#dl details.think { border-color: rgba(177, 140, 255, .35); } #dl details.err { border-color: rgba(255, 93, 115, .4); }
+#dl summary { cursor: pointer; padding: 6px 10px; font: 600 11px var(--mono); color: var(--dim); }
+#dl pre { margin: 0; padding: 8px 12px 12px; white-space: pre-wrap; word-break: break-word; font: 11.5px/1.5 var(--mono); color: #cfd9ee; max-height: 420px; overflow: auto; }
+#toast { position: fixed; left: 50%; bottom: 80px; transform: translate(-50%, 20px); opacity: 0; transition: .2s; background: #13203a; border: 1px solid var(--line2); padding: 9px 16px; border-radius: 10px; z-index: 30; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#done { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(5, 8, 15, .6); opacity: 0; pointer-events: none; transition: opacity .3s; z-index: 25; }
+#done.on { opacity: 1; pointer-events: auto; }
+#done .box { text-align: center; padding: 34px 48px; border-radius: 18px; background: rgba(12, 20, 34, .95); border: 1px solid rgba(69, 227, 154, .5); box-shadow: 0 0 60px rgba(69, 227, 154, .2); }
+#done.fail .box { border-color: rgba(255, 93, 115, .5); box-shadow: 0 0 60px rgba(255, 93, 115, .2); }
+#done h1 { margin: 0 0 8px; font: 800 28px var(--mono); letter-spacing: .18em; color: var(--ok); }
+#done.fail h1 { color: var(--err); } #done p { color: var(--dim); margin: 0 0 10px; } #done small { color: var(--faint); font: 11px var(--mono); letter-spacing: .2em; }
+::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .1); border-radius: 8px; }
+</style>
+<style>
+/* same look as the JARVIS app */
+:root { --bg: #02070d; --panel: rgba(4, 20, 32, .72); --panel2: rgba(6, 28, 44, .8); --line: rgba(95, 225, 255, .2); --line2: rgba(95, 225, 255, .32); --text: #dff8ff; --dim: #a5cad8; --faint: #7ba5b6; --cyan: #5fe1ff; --ok: #53f0bd; --err: #ff6a4d; --warn: #ffa53d; }
+html, body { font-family: Bahnschrift, "Segoe UI Variable", "Segoe UI", sans-serif; font-size: 14px; }
+.logo, .ph, .pill, .chip, .stat b, .stat span, .st, .standby b, #done h1, #done small, .mtitle span { font-family: inherit !important; letter-spacing: normal !important; }
+.ph { font-size: 14px; color: var(--cyan); font-weight: 600; } .stat span { font-size: 12px; } .st, .pill, .chip { font-size: 12.5px; }
+.panel, header, footer, .card, .btn, .chip, .pill, .u, #cmd, #drawer, #toast, #done .box, #dl details, .tab, #ftabs span, .model { border-radius: 0 !important; }
+.panel, header, footer { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px)); backdrop-filter: none; }
+body::before { background: radial-gradient(900px 500px at 50% -10%, rgba(95, 225, 255, .08), transparent 60%); } .btn.go { background: rgba(95, 225, 255, .18); border: 1px solid var(--cyan); } .bar i { background: var(--cyan); }
+.app-in .logo, .app-in #bWorld { display: none; }
+</style>
+<script>if (new URLSearchParams(location.search).has("app")) document.documentElement.classList.add("app-in");</script>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <div class="logo"><div class="reactor"></div>JARVIS</div>
+    <div class="mtitle"><b id="title">Mission Control</b><span id="sub">waiting for a task…</span></div>
+    <div class="pill" id="pill">STANDBY</div>
+    <div class="stats">
+      <div class="stat"><b id="sA">0</b><span>AGENTS</span></div><div class="stat"><b id="sT">0</b><span>ACTIONS</span></div>
+      <div class="stat"><b id="sF">0</b><span>FILES</span></div><div class="stat"><b id="sC">00:00</b><span>TIME</span></div>
+    </div>
+    <div class="modes"><div class="chip" id="bWorld" title="Open the holographic globe" onclick="fetch('/api/say?text=open the world map')">WORLD</div><div class="chip" id="bCmd" title="Commands: Haiku (paid) or Groq (free)">CMD …</div><div class="chip" id="bProj" title="Projects: free team or your Claude subscription">BUILD …</div></div>
+  </header>
+  <main>
+    <section class="panel" id="left">
+      <div class="ph">Team<span class="sp"></span><div class="tabs"><span class="tab on" data-v="team">Agents</span><span class="tab" data-v="office">Office</span></div></div>
+      <div id="teamV"><div class="standby"><div><b>STANDBY</b>Give Jarvis a build task. You will see every agent here, which model it thinks with and exactly what it is doing.</div></div></div>
+      <iframe id="officeV" title="office"></iframe>
+    </section>
+    <section id="right">
+      <div class="panel"><div class="ph">Live code<span class="sp"></span><span id="codeH" style="color:var(--cyan)"></span></div><div id="ftabs"></div><pre id="code"></pre></div>
+      <div class="panel"><div class="ph">Timeline<span class="sp"></span><span id="feedN"></span></div><div id="feed"></div></div>
+      <div class="panel"><div class="ph">Usage and credit</div><div id="usage"></div></div>
+    </section>
+  </main>
+  <footer>
+    <input id="cmd" placeholder="Type a task… e.g. 'build a website for a coffee shop with animations'" autocomplete="off">
+    <button class="btn go" id="bGo">Send</button><button class="btn stop" id="bStop">Stop</button><div class="sep"></div>
+    <select class="btn" id="proj"><option value="">latest project</option></select>
+    <button class="btn" data-w="folder">Folder</button><button class="btn" data-w="vscode">VS Code</button><button class="btn" data-w="run">Open</button><button class="btn" id="bRetest">Test</button>
+  </footer>
+</div>
+<div id="drawer"><div class="top"><div class="av" id="dAv"></div><div><h2 id="dN"></h2><div id="dR"></div></div><span id="dX">✕</span></div><div id="dM"></div><div id="dl"></div></div>
+<div id="toast"></div>
+<div id="done"><div class="box"><h1 id="dH">MISSION COMPLETE</h1><p id="dP"></p><small>JARVIS // ALL SYSTEMS NOMINAL</small></div></div>
+<script>
+const $ = id => document.getElementById(id);
+const ICON = { think: "🧠", plan: "📋", read: "📖", search: "🔎", web: "🌐", write: "✍️", edit: "✏️", bash: "⚙️", test: "🧪",
+  ok: "✅", err: "⛔", warn: "⚠️", spawn: "➜", meet: "💬", sys: "•", info: "•", install: "📦", design: "🎨" };
+const CAST = 12;
+let seq = 0, mission = -1, agents = {}, order = [], started = 0, state = "idle", tools = 0, files = {}, curFile = "";
+let codeQueue = "", codeShown = "", feedN = 0, openId = null;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function charOf(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % CAST; }
+function avStyle(id, el) { el.style.backgroundImage = `url(/office/char${charOf(id)}.png)`; }
+function provider(m) { m = (m || "").toLowerCase();
+  return m.includes("claude") || m.includes("haiku") || m.includes("sonnet") || m.includes("opus") ? "claude" : m.includes("gemini") ? "gemini"
+    : m.includes("openrouter") ? "openrouter" : m.includes("nvidia") ? "nvidia" : m.includes("groq") ? "groq" : "local"; }
+function modelBadge(m) { return m ? `<span class="model" style="color:var(--${provider(m)})" title="${esc(m)}">${esc(m)}</span>` : `<span class="model" style="color:var(--local)">picking model…</span>`; }
+const ts = t => "+" + Math.max(0, t - started / 1000).toFixed(0) + "s";
+
+function reset(m) {
+  agents = {}; order = []; tools = 0; files = {}; curFile = ""; codeQueue = codeShown = ""; feedN = 0; openId = null;
+  $("drawer").className = ""; $("teamV").innerHTML = ""; $("feed").innerHTML = ""; $("ftabs").innerHTML = ""; $("code").textContent = ""; $("codeH").textContent = "";
+  $("done").className = ""; mission = m.id; started = m.started * 1000; state = m.state;
+  $("title").textContent = m.title || "Missie"; $("sub").textContent = m.folder ? m.folder : "mission #" + m.id;
+}
+function addAgent(e) {
+  if (agents[e.agent]) return;
+  const el = document.createElement("div"); el.className = "card hot";
+  el.innerHTML = `<div class="av hot"></div><div class="nm"><span></span><span class="st">ACTIVE</span></div><div class="role"></div>
+    <div class="mb">${modelBadge("")}</div><div class="now">starting…</div><div class="mini"></div><div class="bar"><i></i></div>`;
+  avStyle(e.agent, el.querySelector(".av"));
+  el.querySelector(".nm span").textContent = e.name; el.querySelector(".role").textContent = e.role || "";
+  el.onclick = () => openDrawer(e.agent);
+  $("teamV").appendChild(el);
+  agents[e.agent] = { el, id: e.agent, name: e.name, role: e.role, parent: e.parent, n: 0, done: false, ok: true, hist: [], model: "", last: performance.now(), mini: [] };
+  order.push(e.agent);
+}
+function ensure(id) { return agents[id] || agents.main; }
+function setModel(e) {
+  const a = ensure(e.agent); if (!a) return; a.model = e.model;
+  a.el.querySelector(".mb").innerHTML = modelBadge(e.model); a.hist.push(e);
+  if (openId === a.id) { $("dM").innerHTML = modelBadge(e.model); appendRow(e); }
+}
+function addLog(e) {
+  const a = ensure(e.agent); if (!a) return;
+  a.hist.push(e); a.n++; a.last = performance.now();
+  a.el.classList.add("hot"); a.el.querySelector(".av").classList.add("hot");
+  const now = a.el.querySelector(".now"); now.textContent = (ICON[e.tag] || "•") + " " + e.text;
+  a.mini.push(e); if (a.mini.length > 3) a.mini.shift();
+  a.el.querySelector(".mini").innerHTML = a.mini.slice(0, -1).reverse().map(x => `<div>${ts(x.t)} ${ICON[x.tag] || "•"} ${esc(x.text)}</div>`).join("");
+  a.el.querySelector(".bar i").style.width = Math.min(92, 6 + a.n * 6) + "%";
+  if (!["think", "sys", "ok", "err", "info"].includes(e.tag)) tools++;
+  if (e.code) showCode(e.file || "output", e.code, true);
+  const m = /^(schrijft|bewerkt|writes|writing|edits)\s+(\S+\.\w+)/.exec(e.text || ""); if (m && !files[m[2]]) files[m[2]] = "";
+  feed(e, a);
+  if (openId === a.id) appendRow(e);
+}
+function feed(e, a) {
+  const d = document.createElement("div"); d.className = "ev " + (e.tag || "");
+  const who = `<b style="color:var(--${provider(a.model)})">${esc(a.name)}</b>`;
+  const mdl = a.model ? `<em style="color:var(--${provider(a.model)})">${esc(a.model.split(" · ").pop())}</em>` : "";
+  d.innerHTML = `<span class="t">${ts(e.t)}</span><span class="i">${ICON[e.tag] || "•"}</span><span class="w">${who}${mdl}${esc(e.text)}</span>`;
+  d.onclick = () => openDrawer(a.id);
+  const f = $("feed"), stick = f.scrollTop + f.clientHeight > f.scrollHeight - 30;
+  f.appendChild(d); while (f.children.length > 300) f.firstChild.remove(); if (stick) f.scrollTop = f.scrollHeight;
+  $("feedN").textContent = ++feedN + " events";
+}
+function showCode(file, code, live) {
+  files[file] = code; curFile = file; codeQueue = code; codeShown = live ? "" : code;
+  $("codeH").textContent = file; renderTabs();
+}
+function renderTabs() { $("ftabs").innerHTML = Object.keys(files).map(f => `<span class="${f === curFile ? "on" : ""}" data-f="${esc(f)}">${esc(f)}</span>`).join("");
+  $("ftabs").querySelectorAll("span").forEach(s => s.onclick = () => { if (files[s.dataset.f]) showCode(s.dataset.f, files[s.dataset.f], false); }); }
+function addDetail(e) { const a = ensure(e.agent); if (!a) return; a.hist.push(e); if (openId === a.id) appendRow(e);
+  const rm = /^(?:resultaat|result): (.+)$/.exec(e.title || ""); if (rm) files[rm[1]] = e.text; }
+function agentDone(e) {
+  const a = agents[e.agent]; if (!a) return; a.hist.push(e); a.done = true; a.ok = e.ok;
+  a.el.classList.remove("hot"); a.el.classList.add(e.ok ? "done" : "fail"); a.el.querySelector(".av").classList.remove("hot");
+  a.el.querySelector(".st").textContent = e.ok ? "✓ DONE" : "✕ ERROR"; a.el.querySelector(".bar i").style.width = "100%";
+  feed({ ...e, tag: e.ok ? "ok" : "err", text: e.ok ? "done" : "failed" }, a);
+  if (openId === a.id) appendRow(e);
+}
+function rowHtml(e) {
+  if (e.kind === "detail") { const cls = /reason|explanation|proposal|denk|uitleg|voorstel/i.test(e.title) ? "think" : /error|report|fout|rapport/i.test(e.title) ? "err" : "";
+    return `<details class="${cls}" ${/reasoning|task|proposal|denkproces|opdracht|voorstel/i.test(e.title) ? "open" : ""}><summary>${esc(e.title)} · ${ts(e.t)}</summary><pre>${esc(e.text)}</pre></details>`; }
+  if (e.kind === "model") return `<div class="ev"><span class="t">${ts(e.t)}</span><span class="i">🔌</span><span class="w">now thinking with ${modelBadge(e.model)}</span></div>`;
+  if (e.kind === "agent_done") return `<div class="ev ${e.ok ? "ok" : "err"}"><span class="t">${ts(e.t)}</span><span class="i">${e.ok ? "✅" : "⛔"}</span><span class="w"><b>${e.ok ? "DONE" : "FAILED"}</b></span></div>`;
+  return `<div class="ev ${e.tag || ""}"><span class="t">${ts(e.t)}</span><span class="i">${ICON[e.tag] || "•"}</span><span class="w">${esc(e.text)}</span></div>`;
+}
+function appendRow(e) { const dl = $("dl"), stick = dl.scrollTop + dl.clientHeight > dl.scrollHeight - 40; dl.insertAdjacentHTML("beforeend", rowHtml(e)); if (stick) dl.scrollTop = dl.scrollHeight; }
+function openDrawer(id) {
+  const a = agents[id]; if (!a) return; openId = id; avStyle(id, $("dAv"));
+  $("dN").textContent = a.name; $("dR").textContent = a.role || ""; $("dM").innerHTML = modelBadge(a.model) + `<span class="model" style="color:var(--dim)">${a.n} actions</span>`;
+  $("dl").innerHTML = a.hist.map(rowHtml).join("") || '<div class="ev"><span class="t"></span><span class="i">•</span><span class="w">nothing done yet</span></div>';
+  $("drawer").className = "on"; $("dl").scrollTop = $("dl").scrollHeight;
+}
+$("dX").onclick = () => { $("drawer").className = ""; openId = null; };
+addEventListener("keydown", e => { if (e.key === "Escape") $("dX").onclick(); });
+function finish(e) {
+  state = e.ok ? "done" : "failed"; $("dH").textContent = e.ok ? "MISSION COMPLETE" : "MISSION FAILED";
+  $("done").className = "on" + (e.ok ? "" : " fail");
+  $("dP").textContent = [e.summary, e.agents && e.agents + " agents", e.tools && e.tools + " actions", e.seconds && e.seconds + "s"].filter(Boolean).join("  ·  ");
+  setTimeout(() => $("done").className = "", 8000);
+}
+$("done").onclick = () => $("done").className = "";
+
+async function poll() {
+  try {
+    const d = await (await fetch("/events?since=" + seq, { cache: "no-store" })).json();
+    if (d.mission && d.mission.id !== mission && d.mission.id > 0) { reset(d.mission); seq = 0; return setTimeout(poll, 50); }
+    for (const e of d.events) { if (e.mission !== mission) continue;
+      ({ agent: addAgent, log: addLog, model: setModel, agent_done: agentDone, finish, detail: addDetail }[e.kind] || (() => {}))(e); }
+    seq = d.seq; if (d.mission) state = d.mission.state;
+  } catch (err) {}
+  setTimeout(poll, 250);
+}
+function tick() {
+  if (codeShown.length < codeQueue.length) codeShown = codeQueue.slice(0, codeShown.length + 9);
+  const lines = codeShown.split("\n"), shown = lines.slice(-Math.max(6, Math.floor(($("code").clientHeight - 20) / 18)));
+  $("code").textContent = shown.join("\n"); if (codeShown.length < codeQueue.length || state === "running") { const c = document.createElement("span"); c.className = "cur"; $("code").appendChild(c); }
+  $("sA").textContent = order.length; $("sT").textContent = tools; $("sF").textContent = Object.keys(files).length;
+  if (started && state === "running") { const s = Math.floor((Date.now() - started) / 1000); $("sC").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); }
+  const pill = $("pill"); pill.className = "pill " + ({ running: "run", done: "ok", failed: "fail" }[state] || "");
+  pill.textContent = { running: "LIVE", done: "COMPLETE", failed: "FAILED" }[state] || "STANDBY";
+  $("app").className = "app" + (state === "running" ? " run" : "");
+  const now = performance.now();
+  order.forEach(id => { const a = agents[id]; if (!a.done && now - a.last > 6000) { a.el.classList.remove("hot"); a.el.querySelector(".av").classList.remove("hot"); a.el.querySelector(".st").textContent = "WAITING"; }
+    else if (!a.done) a.el.querySelector(".st").textContent = "ACTIVE"; });
+  setTimeout(tick, 60);
+}
+
+// ---------- usage
+const fmt = n => n == null ? "?" : n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "k" : String(n);
+function u(name, color, val, frac, sub, title, cls = "") {
+  return `<div class="u ${cls}" title="${esc(title)}"><div class="lb"><span style="color:${color}">${esc(name)}</span><b>${esc(val)}</b></div>
+    <div class="tr"><i style="width:${Math.round(Math.max(0, Math.min(1, frac)) * 100)}%;${cls ? "" : "background:" + color}"></i></div><div class="sub">${esc(sub)}</div></div>`;
+}
+async function pollUsage() {
+  try {
+    const d = await (await fetch("/usage", { cache: "no-store" })).json(); let h = "";
+    const hk = d.haiku || {};
+    if (hk.calls || hk.error) h += u("HAIKU (API)", "var(--claude)", "$" + (hk.usd || 0).toFixed(4), 1, hk.error ? "error: " + hk.error : `${hk.calls} cmd · ${fmt((hk.in || 0) + (hk.out || 0))} tok this session`, "Claude Haiku on your API credit (Claude Console).");
+    for (const [m, v] of Object.entries(d.groq || {})) { if (v.req_limit == null) continue; const p = v.req_left / v.req_limit;
+      h += u("GROQ " + m.replace("gpt-oss-", "oss-").slice(0, 12), "var(--groq)", v.req_left, p, `${fmt(v.tok_left)} tok/min · reset ${v.reset || "?"}`, `Groq ${m}: ${v.req_left}/${v.req_limit} requests left today`, p < .15 ? "low" : p < .4 ? "mid" : ""); }
+    if (!Object.keys(d.groq || {}).length) h += u("GROQ", "var(--groq)", "–", 0, "shows after the first request", "Groq");
+    if (d.gemini) h += u("GEMINI", "var(--gemini)", d.gemini.requests_today, 1, d.gemini.blocked ? "paused for a moment (limit)" : `${fmt(d.gemini.tokens_today)} tok today · ${(d.gemini.model || "").replace("models/", "")}`, "Google Gemini, counted by Jarvis");
+    for (const [k, v] of Object.entries(d.extra || {})) h += u(k === "openrouter" ? "OPENROUTER" : "NVIDIA", `var(--${k})`, v.calls, v.last_error ? .3 : 1,
+      v.last_error ? "last error: " + v.last_error : (v.model || "not used yet").replace(":free", ""), k, v.last_error ? "mid" : "");
+    const cs = d.claude_sub || {};
+    if (cs.calls || cs.errors) h += u("CLAUDE (FALLBACK)", "var(--claude)", cs.calls, 1, cs.last_error ? "last error: " + cs.last_error : "answers when every free model is out", "Claude on your subscription, used only when Groq, Gemini, OpenRouter and NVIDIA are all out", cs.last_error ? "mid" : "");
+    const c = d.claude || {};
+    if (c.tokens_out != null) h += u("CLAUDE CODE", "var(--claude)", fmt((c.tokens_in || 0) + (c.tokens_out || 0)), 1, "tokens this mission · your subscription", "Claude Code on your Claude subscription");
+    $("usage").innerHTML = h;
+  } catch (e) {}
+  setTimeout(pollUsage, 4000);
+}
+
+// ---------- tabs, command bar, modes
+document.querySelectorAll(".tab").forEach(t => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach(x => x.classList.toggle("on", x === t)); const off = t.dataset.v === "office";
+  $("teamV").style.display = off ? "none" : ""; $("officeV").style.display = off ? "block" : "none";
+  if (off && !$("officeV").src) $("officeV").src = "/office?embed=1";
+});
+function toast(t) { const e = $("toast"); e.textContent = t; e.className = "on"; clearTimeout(e._t); e._t = setTimeout(() => e.className = "", 2200); }
+async function api(path) { try { return await (await fetch("/api/" + path, { cache: "no-store" })).json(); } catch (e) { toast("Jarvis is offline"); return {}; } }
+function send() { const t = $("cmd").value.trim(); if (!t) return; api("say?text=" + encodeURIComponent(t)); $("cmd").value = ""; toast("sent to Jarvis"); }
+$("bGo").onclick = send; $("cmd").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+$("bStop").onclick = async () => { await api("stop"); toast("stopping the mission…"); };
+document.querySelectorAll("[data-w]").forEach(b => b.onclick = async () => { const d = await api(`open?what=${b.dataset.w}&name=${encodeURIComponent($("proj").value)}`); if (d.project) toast("opened: " + d.project); });
+$("bRetest").onclick = async () => { const d = await api("retest?name=" + encodeURIComponent($("proj").value)); if (d.project) toast("test started: " + d.project); };
+async function loadProjects() { const d = await api("projects"); const sel = $("proj"), cur = sel.value;
+  sel.innerHTML = '<option value="">latest project</option>' + (d.projects || []).map(p => `<option value="${esc(p.name)}">${esc(p.name)} · ${esc(p.lang)} · ${esc(p.when)}</option>`).join("");
+  sel.value = cur; setTimeout(loadProjects, 15000); }
+function showModes(d) { if (!d || !d.commands) return; const paid = d.commands === "paid", sub = d.projects === "claude";
+  $("bCmd").textContent = paid ? "🧠 CMD · HAIKU" : "🆓 CMD · FREE"; $("bCmd").style.color = paid ? "var(--claude)" : "var(--ok)";
+  $("bProj").textContent = sub ? "🛠 BUILD · CLAUDE" : "🆓 BUILD · FREE"; $("bProj").style.color = sub ? "var(--claude)" : "var(--ok)"; }
+$("bCmd").onclick = async () => { const d = await api("mode?which=commands&set=toggle"); showModes(d); toast(d.commands === "paid" ? "commands via Haiku (paid)" : "commands via Groq (free)"); };
+$("bProj").onclick = async () => { const d = await api("mode?which=projects&set=toggle"); showModes(d); toast(d.projects === "claude" ? "projects via your Claude subscription" : "projects via the free team"); };
+api("mode").then(showModes);
+poll(); tick(); pollUsage(); loadProjects();
+</script>
+</body>
+</html>

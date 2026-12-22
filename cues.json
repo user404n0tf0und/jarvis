@@ -1,0 +1,241 @@
+{
+  "version": 1,
+  "defaults": {
+    "threshold": 88,
+    "cooldown_s": 30,
+    "global_cooldown_s": 5
+  },
+  "cues": [
+    {
+      "id": "daddyshome_whisper",
+      "title": "Daddy's Home: indoor voice",
+      "triggers": [
+        "are you whispering",
+        "why are you whispering",
+        "ben je aan het fluisteren",
+        "waarom fluister je"
+      ],
+      "match": "fuzzy",
+      "priority": "high",
+      "response": {
+        "text": "I'm not whispering. This is my indoor voice.",
+        "audio": "sounds/cues/daddyshome_indoorvoice.wav",
+        "mode": "audio_if_exists_else_tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "INDOOR VOICE"
+        },
+        {
+          "type": "duck",
+          "target": 0.15
+        }
+      ],
+      "cooldown_s": 20
+    },
+    {
+      "id": "daddyshome_dad",
+      "title": "Daddy's Home: I'm the dad",
+      "triggers": [
+        "who is the dad",
+        "who's the dad",
+        "wie is de vader",
+        "daddy's home"
+      ],
+      "match": "fuzzy",
+      "response": {
+        "text": "I'm the dad. You're the stepdad.",
+        "audio": "sounds/cues/daddyshome_imthedad.wav",
+        "mode": "audio_if_exists_else_tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "I'M THE DAD"
+        }
+      ]
+    },
+    {
+      "id": "protocol_midnight",
+      "title": "Protocol Midnight",
+      "triggers": [
+        "activate protocol midnight",
+        "protocol midnight",
+        "protocol middernacht"
+      ],
+      "match": "fuzzy",
+      "priority": "high",
+      "response": {
+        "text": "Protocol Midnight activated. Welcome home, agent.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "PROTOCOL MIDNIGHT"
+        },
+        {
+          "type": "desktop",
+          "action": "theme",
+          "value": "Midnight"
+        },
+        {
+          "type": "volume",
+          "value": 30
+        },
+        {
+          "type": "play_music",
+          "query": "synthwave"
+        }
+      ]
+    },
+    {
+      "id": "good_morning",
+      "title": "Good morning",
+      "triggers": [
+        "good morning jarvis",
+        "goedemorgen jarvis",
+        "good morning",
+        "goedemorgen"
+      ],
+      "match": "fuzzy",
+      "response": {
+        "text": "Good morning, agent. Systems are online.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "GOOD MORNING"
+        }
+      ],
+      "cooldown_s": 3600
+    },
+    {
+      "id": "game_time",
+      "title": "Game time",
+      "triggers": [
+        "game time",
+        "tijd om te gamen",
+        "game mode aan"
+      ],
+      "match": "fuzzy",
+      "response": {
+        "text": "Game mode active. Widgets off.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "GAME MODE"
+        },
+        {
+          "type": "desktop",
+          "action": "game_mode",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "id": "protocol_geeked",
+      "title": "Protocol Geeked",
+      "triggers": [
+        "protocol geeked",
+        "activate protocol geeked",
+        "protocol geekt",
+        "protocol gekt"
+      ],
+      "match": "fuzzy",
+      "priority": "high",
+      "response": {
+        "text": "Protocol Geeked activated.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "PROTOCOL GEEKED"
+        },
+        {
+          "type": "lights",
+          "action": "colour",
+          "colour": "paars"
+        },
+        {
+          "type": "spotify_play",
+          "query": "Meat Grinder Madvillain",
+          "kind": "track"
+        }
+      ]
+    },
+    {
+      "id": "protocol_claude",
+      "title": "Protocol Claude",
+      "triggers": [
+        "protocol claude",
+        "activate protocol claude",
+        "protocol cloud",
+        "protocol clod",
+        "protocol club",
+        "protocol claw",
+        "protocol clot",
+        "protocol klot",
+        "protocol claude please"
+      ],
+      "match": "fuzzy",
+      "priority": "high",
+      "response": {
+        "text": "Protocol Claude activated.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "PROTOCOL CLAUDE"
+        },
+        {
+          "type": "lights",
+          "action": "colour",
+          "colour": "oranje"
+        },
+        {
+          "type": "open_app",
+          "name": "claude"
+        },
+        {
+          "type": "spotify_play",
+          "query": "Underground Sound",
+          "kind": "track"
+        }
+      ]
+    },
+    {
+      "id": "control_room",
+      "title": "Control room",
+      "triggers": [
+        "open the control room",
+        "open control room",
+        "control room",
+        "open de control room",
+        "open de controlekamer"
+      ],
+      "match": "fuzzy",
+      "priority": "high",
+      "response": {
+        "text": "Opening the control room, sir.",
+        "mode": "tts"
+      },
+      "actions": [
+        {
+          "type": "island_status",
+          "text": "CONTROL ROOM"
+        },
+        {
+          "type": "open_app",
+          "name": "task manager"
+        }
+      ]
+    }
+  ]
+}

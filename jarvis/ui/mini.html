@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>JARVIS mini</title><link rel="stylesheet" href="/app/lib/hud.css">
+<style>
+body { display: grid; grid-template-rows: 1fr auto; place-items: center; border: 1px solid var(--line); user-select: none; cursor: pointer; }
+canvas { width: 172px; height: 172px; } #s { height: 34px; font-size: 14px; color: var(--dim); }
+#o { position: absolute; right: 0; top: 0; padding: 4px 9px; color: var(--dim); font-size: 13px; } #o:hover { color: var(--ice); }
+</style></head><body title="Click to talk"><button id="o" aria-label="Open the full app">Open</button><canvas id="c" width="344" height="344"></canvas><div id="s">Online</div>
+<script type="module">
+import { $, get, post, Reactor, LABEL } from "/app/lib/hud.js";
+const R = new Reactor($("c")); let st = "idle", lv = 0, game = false, down = null, f = 0;
+$("o").onclick = e => { e.stopPropagation(); post("/app/window", { do: "full" }); };
+addEventListener("mousedown", e => down = [e.screenX, e.screenY]);
+addEventListener("click", e => { if (e.target.id !== "o" && down && Math.hypot(e.screenX - down[0], e.screenY - down[1]) < 5) post("/app/talk"); });
+addEventListener("dblclick", () => post("/app/window", { do: "full" }));
+(async () => { for (;;) { try { const d = await get("/app/state?since=0&w=mini"); st = d.state; lv = d.level; game = d.game; } catch { st = "off"; lv = 0; } $("s").textContent = LABEL[st] || st; await new Promise(r => setTimeout(r, game ? 1500 : st === "speaking" ? 120 : 350)); } })();
+(function loop(t) { if (!document.hidden && !(game && f++ % 30)) R.draw(t, st, lv); requestAnimationFrame(loop); })(0);
+</script></body></html>

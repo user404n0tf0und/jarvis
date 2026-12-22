@@ -1,0 +1,193 @@
+{
+  "assistant_name": "Jarvis",
+  "name_aliases": [
+    "hey jarvis",
+    "jarvis"
+  ],
+  "hotkey": "right ctrl",
+  "port": 8766,
+  "ollama_url": "http://127.0.0.1:11434",
+  "models": {
+    "normal": "auto",
+    "wild": "auto"
+  },
+  "num_ctx": 4096,
+  "keep_alive": "10m",
+  "temperature": 0.7,
+  "history_turns": 8,
+  "stt": {
+    "model": "small",
+    "device": "cpu",
+    "compute_type": "int8",
+    "language": null
+  },
+  "tts": {
+    "voice": "bm_george",
+    "speed": 1.05,
+    "model_file": "models/kokoro-v1.0.int8.onnx",
+    "voices_file": "models/voices-v1.0.bin",
+    "dutch_fallback": true,
+    "russian_model": "models/ru_RU-dmitri-medium.onnx",
+    "russian_length_scale": 1.12,
+    "russian_pitch": 0.9
+  },
+  "input_device": null,
+  "auto_stop_silence_sec": 0,
+  "silence_threshold": 0.012,
+  "apps": {
+    "spotify": "spotify:",
+    "steam": "steam://open/main",
+    "task manager": "taskmgr",
+    "notepad": "notepad",
+    "calculator": "calc",
+    "file explorer": "explorer",
+    "settings": "ms-settings:",
+    "claude": "claude://claude.ai/new",
+    "youtube": "https://www.youtube.com",
+    "discord": "discord://",
+    "edge": "msedge",
+    "browser": "https://www.google.com",
+    "visual studio code": "vscode://",
+    "vs code": "vscode://"
+  },
+  "macros": [
+    {
+      "phrases": [
+        "open the chernobyl control room",
+        "chernobyl control room"
+      ],
+      "actions": [
+        {
+          "type": "open_app",
+          "name": "task manager"
+        }
+      ],
+      "reply": "Control room open. Reactor stable. Mostly."
+    },
+    {
+      "phrases": [
+        "check the reactor core temperature",
+        "reactor core temperature"
+      ],
+      "actions": [
+        {
+          "type": "hw_status"
+        }
+      ]
+    },
+    {
+      "phrases": [
+        "reactor status",
+        "report reactor status"
+      ],
+      "actions": [
+        {
+          "type": "open_app",
+          "name": "task manager"
+        },
+        {
+          "type": "hw_status"
+        }
+      ]
+    },
+    {
+      "phrases": [
+        "this is fine"
+      ],
+      "actions": [
+        {
+          "type": "volume",
+          "delta": -10
+        }
+      ],
+      "reply": "Everything is fine. The room is merely on fire."
+    },
+    {
+      "phrases": [
+        "consult the oracle",
+        "summon the elders"
+      ],
+      "actions": [
+        {
+          "type": "open_app",
+          "name": "claude"
+        }
+      ],
+      "reply": "Summoning the elders."
+    },
+    {
+      "phrases": [
+        "initiate lockdown",
+        "lockdown"
+      ],
+      "actions": [
+        {
+          "type": "lock"
+        }
+      ],
+      "confirm": true,
+      "confirm_prompt": "Lock the computer?"
+    },
+    {
+      "phrases": [
+        "dim the lights"
+      ],
+      "actions": [
+        {
+          "type": "media",
+          "key": "play/pause media"
+        },
+        {
+          "type": "volume",
+          "delta": -10
+        }
+      ],
+      "reply": "Dimming."
+    },
+    {
+      "phrases": [
+        "it's three a m",
+        "its 3 am",
+        "it is 3 am"
+      ],
+      "actions": [
+        {
+          "type": "volume",
+          "set": 15
+        }
+      ],
+      "reply": "Volume down. Go to sleep."
+    },
+    {
+      "phrases": [
+        "everything is on fire"
+      ],
+      "actions": [
+        {
+          "type": "open_app",
+          "name": "task manager"
+        },
+        {
+          "type": "open_path",
+          "path": "eventvwr.msc"
+        }
+      ],
+      "reply": "Opening the evidence."
+    }
+  ],
+  "groq": {
+    "models": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b"
+    ],
+    "stt_model": "whisper-large-v3-turbo",
+    "use_for_speech": true
+  },
+  "wake": {
+    "enabled": true,
+    "threshold": 0.5,
+    "auto_stop_silence_sec": 1.2,
+    "no_speech_timeout_sec": 6
+  }
+}

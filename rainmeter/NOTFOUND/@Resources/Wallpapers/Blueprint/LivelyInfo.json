@@ -1,0 +1,14 @@
+{
+  "AppVersion": "2.0.0.0",
+  "Title": "NOTFOUND Blueprint",
+  "Thumbnail": "thumb.jpg",
+  "Preview": null,
+  "Desc": "Live wallpaper from the NOTFOUND desktop suite. Reacts to music.",
+  "Author": "page404notfound",
+  "License": null,
+  "Contact": null,
+  "Type": 2,
+  "FileName": "index.html",
+  "Arguments": null,
+  "IsAbsolutePath": false
+}

@@ -1,0 +1,25 @@
+# private: never in git
+keys.json
+devices.json
+tinytuya.json
+tuya-raw.json
+snapshot.json
+phone.json
+Telefoon-link.txt
+discord.json
+.spotify_token
+app.json
+modes.json
+claude_path.txt
+config.bak.json
+logs/
+cache/
+backup/
+# made by the setup
+venv/
+models/
+dist/
+__pycache__/
+*.pyc
+*.tmp
+.jarvis-install
