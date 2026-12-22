@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -571,12 +572,28 @@ SAFE_PKGS = {"pygame", "pygame-ce", "numpy", "requests", "pillow", "rich", "colo
              "pyglet", "pymunk", "customtkinter", "playsound", "pynput", "beautifulsoup4", "openpyxl"}
 
 
+_py = None
+
+
 def _system_python():
     """The Python VS Code runs (python on PATH, not the Microsoft Store stub, not Jarvis' own venv)."""
+    global _py
+    if _py:
+        return _py
+    own = str(Path(__file__).resolve().parent.parent).lower()
     for c in (shutil.which("python"), shutil.which("py")):
-        if c and "WindowsApps" not in c and "Jarvis" not in c:
-            return c
-    return shutil.which("py") or "python"
+        if c and "windowsapps" not in c.lower() and not c.lower().startswith(own):
+            try:
+                a = [c] + (["-3"] if os.path.basename(c).lower().startswith("py.") else []) + ["-m", "pip", "--version"]
+                if subprocess.run(a, capture_output=True, timeout=20, creationflags=NOWIN).returncode == 0:
+                    _py = c
+                    return c
+            except Exception:
+                pass
+    # nothing usable on this PC: the Python Jarvis himself runs on (not his own packages, those are in venv)
+    c = Path(sys.base_prefix) / "python.exe"
+    _py = str(c) if c.exists() else "python"
+    return _py
 
 
 def install_requirements(folder: Path, agent_parent="main"):

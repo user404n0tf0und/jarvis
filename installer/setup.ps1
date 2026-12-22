@@ -52,38 +52,90 @@ function Invoke-Tool([string]$Exe, [string[]]$Arguments) {
   $script:ToolExit = $code
 }
 
+# A Python counts only when all of it is there. A half-removed one still sits in the registry on many PCs.
+function Test-Python([string]$Exe) {
+  if (-not $Exe -or -not (Test-Path $Exe)) { return $false }
+  try { Invoke-Tool $Exe @('-I', '-c', "import sys, struct, venv, ensurepip, ssl, ctypes, sqlite3; sys.exit(sys.version_info[:2] != (3, 11) or struct.calcsize('P') != 8)") | Out-Null } catch { return $false }
+  return $script:ToolExit -eq 0
+}
+
 function Find-Python {
   foreach ($root in 'HKCU:\Software\Python\PythonCore\3.11\InstallPath', 'HKLM:\Software\Python\PythonCore\3.11\InstallPath') {
     if (Test-Path $root) {
-      $p = Join-Path ((Get-Item $root).GetValue('')) 'python.exe'
-      if ((Test-Path $p) -and ((& $p -c "import struct;print(struct.calcsize('P')*8)") -eq '64')) { return $p }
+      $d = "$((Get-Item $root).GetValue(''))"
+      if ($d) { $p = Join-Path $d 'python.exe'; if (Test-Python $p) { return $p } }
     }
   }
   return $null
 }
 
+# JARVIS brings his own Python in his own folder, so it doesn't matter what is or isn't on this PC.
+function Get-OwnPython {
+  $home_ = Join-Path $Dir 'python'; $exe = Join-Path $home_ 'python.exe'
+  if (Test-Python $exe) { return $exe }
+  $f = Join-Path $Tmp 'python.tar.gz'; $out = Join-Path $Tmp 'python-new'
+  Get-File 'https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-pc-windows-msvc-install_only_stripped.tar.gz' $f '6D08094757F2F7A0DC7BD6F64BDBD4CAB2210C4BA203344CD496B1D506C0379E'
+  if (Test-Path $out) { Remove-Item $out -Recurse -Force }
+  New-Item -ItemType Directory -Force $out | Out-Null
+  Invoke-Tool (Join-Path $env:SystemRoot 'System32\tar.exe') @('-xzf', $f, '-C', $out) | Out-Null
+  if ($script:ToolExit -ne 0) { throw 'Unpacking Python did not work.' }
+  if (Test-Path $home_) { Remove-Item $home_ -Recurse -Force }
+  Move-Item (Join-Path $out 'python') $home_
+  if (Test-Python $exe) { return $exe }
+  throw 'The Python that comes with JARVIS does not start on this PC. A virus scanner may have stopped it.'
+}
+
+function Test-VC {
+  $vc = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue
+  return [bool]($vc -and $vc.Installed -eq 1 -and $vc.Minor -ge 40 -and (Test-Path (Join-Path $env:SystemRoot 'System32\msvcp140.dll')))
+}
+
+function Install-VC {
+  $f = Join-Path $Tmp 'vc_redist.x64.exe'
+  Get-File 'https://aka.ms/vs/17/release/vc_redist.x64.exe' $f
+  Assert-Signed $f 'Microsoft Corporation'
+  Say '  Windows asks for permission for Visual C++. Click Yes.'
+  try {
+    $p = Start-Process $f -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait -PassThru
+    if ($p.ExitCode -eq 3010) { Warn 'Restart your PC once, Visual C++ needs that.' }
+    elseif ($p.ExitCode -notin 0, 1638) { Warn "Visual C++ gave error $($p.ExitCode). If Jarvis does not start, install it from https://aka.ms/vs/17/release/vc_redist.x64.exe" }
+  } catch { Warn 'Visual C++ was not installed. If Jarvis does not start, install it from https://aka.ms/vs/17/release/vc_redist.x64.exe' }
+}
+
+# Which parts don't load, with the reason. Empty = all fine.
+function Get-Broken([string]$vpy) {
+  $code = @"
+import importlib
+for m in 'webview clr pystray PIL httpx rapidfuzz numpy av sounddevice soundfile onnxruntime kokoro_onnx faster_whisper spotipy tinytuya keyboard'.split():
+    try: importlib.import_module(m)
+    except BaseException as e: print('BROKEN ' + m + ': ' + (str(e).strip().splitlines() or [type(e).__name__])[0][:160])
+print('CHECKED')
+"@
+  $t = Join-Path $Tmp 'check.py'; [IO.File]::WriteAllText($t, $code)
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  $o = @(& $vpy $t 2>&1 | ForEach-Object { "$_" }); $ErrorActionPreference = $old
+  $o | ForEach-Object { Add-Content -Path $Log -Value "    $_" -Encoding UTF8 }
+  if ($o -notcontains 'CHECKED') { return @('BROKEN Python itself: ' + ($o | Select-Object -Last 1)) }
+  return @($o | Where-Object { $_ -like 'BROKEN *' })
+}
+
 function Install-Jarvis {
   Say '[1/5] Python 3.11'
-  $py = Find-Python
-  if (-not $py) {
-    $f = Join-Path $Tmp 'python-3.11.9-amd64.exe'
-    Get-File 'https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe' $f
-    Assert-Signed $f 'Python Software Foundation'
-    $p = Start-Process $f -ArgumentList '/quiet', 'InstallAllUsers=0', 'PrependPath=0', 'Include_launcher=0', 'Include_test=0', 'AssociateFiles=0', 'Shortcuts=0' -Wait -PassThru
-    $py = Find-Python
-    if (-not $py) { throw "Installing Python did not work (code $($p.ExitCode)). Install Python 3.11 from python.org yourself, then run Repair.bat." }
+  $venv = Join-Path $Dir 'venv'; $vpy = Join-Path $venv 'Scripts\python.exe'
+  $works = $false; $py = $null
+  if (Test-Path $vpy) { Invoke-Tool $vpy @('-c', 'import sys, pip, ssl, ctypes, sqlite3; sys.exit(sys.version_info[:2] != (3, 11))'); $works = $script:ToolExit -eq 0 }
+  if ($works) { Say '  Already there.' }
+  else {
+    try { $py = Get-OwnPython } catch {
+      Say "  $($_.Exception.Message) Looking for another Python."
+      $py = Find-Python
+      if (-not $py) { throw "I could not get Python working: $($_.Exception.Message)" }
+    }
+    Say "  $py"
   }
-  Say "  $py"
 
   Say '[2/5] Windows parts (Visual C++ and WebView2)'
-  $vc = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64' -ErrorAction SilentlyContinue
-  if (-not ($vc -and $vc.Installed -eq 1)) {
-    $f = Join-Path $Tmp 'vc_redist.x64.exe'
-    Get-File 'https://aka.ms/vs/17/release/vc_redist.x64.exe' $f
-    Assert-Signed $f 'Microsoft Corporation'
-    Say '  Windows asks for permission for Visual C++. Click Yes.'
-    try { Start-Process $f -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait } catch { Warn 'Visual C++ was not installed. If Jarvis does not start, install it from https://aka.ms/vs/17/release/vc_redist.x64.exe' }
-  }
+  if (-not (Test-VC)) { Install-VC }
   $wv = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
   $has = @("HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wv", "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$wv") |
     Where-Object { (Get-ItemProperty $_ -ErrorAction SilentlyContinue).pv }
@@ -95,15 +147,17 @@ function Install-Jarvis {
   }
 
   Say '[3/5] Python packages (a few minutes, about 600 MB on disk)'
-  $venv = Join-Path $Dir 'venv'; $vpy = Join-Path $venv 'Scripts\python.exe'
-  $works = $false
-  if (Test-Path $vpy) { Invoke-Tool $vpy @('-c', 'import sys; sys.exit(sys.version_info[:2] != (3, 11))'); $works = $script:ToolExit -eq 0 }
   if (-not $works) {
     if (Test-Path $venv) { Remove-Item $venv -Recurse -Force }
     Invoke-Tool $py @('-m', 'venv', $venv)
     if (-not (Test-Path $vpy)) { throw "Could not make the Python environment. See $Log" }
   }
   Invoke-Tool $vpy @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '-r', (Join-Path $Dir 'requirements.txt'))
+  if ($script:ToolExit -ne 0) {
+    Say '  That did not work the first time, trying once more.'
+    Start-Sleep 5
+    Invoke-Tool $vpy @('-m', 'pip', 'install', '--disable-pip-version-check', '--no-input', '-r', (Join-Path $Dir 'requirements.txt'))
+  }
   if ($script:ToolExit -ne 0) { throw "Installing the packages did not work. Check your internet and run Repair.bat. Details: $Log" }
 
   Say '[4/5] Voice and wake word (about 125 MB)'
@@ -115,8 +169,16 @@ function Install-Jarvis {
   if ($script:ToolExit -ne 0) { Warn 'The wake word did not download. You can still talk with the right Ctrl key. Repair.bat tries again.' }
 
   Say '[5/5] Checking that everything loads'
-  Invoke-Tool $vpy @('-c', 'import webview, clr, pystray, PIL, httpx, rapidfuzz, numpy, sounddevice, soundfile, onnxruntime, kokoro_onnx, faster_whisper, spotipy, tinytuya')
-  if ($script:ToolExit -ne 0) { throw "A part of Jarvis does not load. Restart your PC and run Repair.bat. Details: $Log" }
+  $broken = @(Get-Broken $vpy)
+  if ($broken -match 'DLL load failed|DLL kan niet') {
+    Say '  A Windows part is missing, installing Visual C++ again.'
+    Install-VC
+    $broken = @(Get-Broken $vpy)
+  }
+  if ($broken.Count) {
+    $broken | ForEach-Object { Say "  $_" }
+    throw "A part of Jarvis does not load (see the BROKEN lines). Restart your PC and run Repair.bat. Details: $Log"
+  }
 
   $app = Join-Path $Dir 'app.json'
   if ($City -and -not (Test-Path $app)) {

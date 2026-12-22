@@ -27,7 +27,7 @@ Something wrong? **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)**
 
 | Part | From | When |
 |---|---|---|
-| Python 3.11 | python.org | if you don't have it |
+| Python 3.11, in JARVIS' own folder | github.com (python-build-standalone) | always |
 | Visual C++ and WebView2 | microsoft.com | if you don't have them |
 | Python packages, exact versions | pypi.org | always, in JARVIS' own folder |
 | Voice (Kokoro) and wake word (openWakeWord) | github.com | always |

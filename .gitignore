@@ -19,6 +19,7 @@ cache/
 backup/
 # made by the setup
 venv/
+python/
 models/
 dist/
 __pycache__/

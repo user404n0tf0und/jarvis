@@ -67,7 +67,7 @@ Page custom CityPage CityLeave
 !macro STOPJARVIS
   DetailPrint "Stopping JARVIS if it is running"
   System::Call 'kernel32::SetEnvironmentVariable(t "JDIR", t "$INSTDIR")'
-  nsExec::Exec `"$R9" -NoProfile -ExecutionPolicy Bypass -Command "Get-Process python,pythonw -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like ($$env:JDIR + '\venv\*') } | Stop-Process -Force; Start-Sleep 1"`
+  nsExec::Exec `"$R9" -NoProfile -ExecutionPolicy Bypass -Command "Get-Process python,pythonw -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like ($$env:JDIR + '\venv\*') -or $$_.Path -like ($$env:JDIR + '\python\*') } | Stop-Process -Force; Start-Sleep 1"`
   Pop $0
 !macroend
 
@@ -237,6 +237,7 @@ Section "Uninstall"
   ; only what the installer made, never the whole folder blindly
   RMDir /r "$INSTDIR\jarvis"
   RMDir /r "$INSTDIR\venv"
+  RMDir /r "$INSTDIR\python"
   RMDir /r "$INSTDIR\models"
   RMDir /r "$INSTDIR\cache"
   RMDir /r "$INSTDIR\installer"
@@ -284,5 +285,5 @@ Section "Uninstall"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "JARVIS"
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\JARVIS"
-  MessageBox MB_OK "JARVIS is gone. Rainmeter, the widgets and Python are still there. You can remove those in Windows Settings, Apps." /SD IDOK
+  MessageBox MB_OK "JARVIS is gone. Rainmeter and the widgets are still there. You can remove those in Windows Settings, Apps." /SD IDOK
 SectionEnd

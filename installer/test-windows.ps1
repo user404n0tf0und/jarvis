@@ -12,6 +12,11 @@ $bad = 0
 
 # This machine comes with Python 3.11. Hide it, so the installer has to fetch Python itself, like on a normal PC.
 foreach ($r in 'HKCU:\Software\Python\PythonCore\3.11', 'HKLM:\Software\Python\PythonCore\3.11') { if (Test-Path $r) { "hiding $r"; Remove-Item $r -Recurse -Force } }
+# A Visual C++ that says it is ancient, and no Python on the PATH: both happen on normal PCs.
+$vck = 'HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64'; if (Test-Path $vck) { Set-ItemProperty $vck Minor 10 }
+$fullPath = $env:PATH; $hostPython = (Get-Command python).Source
+$env:PATH = ($env:PATH.Split(';') | Where-Object { $_ -and $_ -notmatch 'python|WindowsApps' -and -not (Test-Path (Join-Path $_ 'py.exe')) }) -join ';'
+"python on this PC now: $((Get-Command python, py -ErrorAction SilentlyContinue).Source)"
 
 '== first install'
 $code = Run $Exe '/S /CITY=Utrecht'
@@ -22,7 +27,11 @@ Check 'voice' (Test-Path "$dir\models\kokoro-v1.0.int8.onnx")
 Check 'wake word' (@(Get-ChildItem "$dir\venv\Lib\site-packages\openwakeword\resources\models\hey_jarvis*" -ErrorAction SilentlyContinue).Count -gt 0)
 Check 'shortcut' (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JARVIS.lnk'))
 Check 'city is remembered' ((Test-Path "$dir\app.json") -and (Get-Content "$dir\app.json" -Raw) -match 'Utrecht')
-Check 'Python was installed by the setup' ((Get-Content "$dir\venv\pyvenv.cfg" -Raw) -match 'Programs.Python.Python311')
+Check 'JARVIS has his own Python' ((Test-Path "$dir\python\python.exe") -and (Get-Content "$dir\venv\pyvenv.cfg" -Raw).Contains("$dir\python"))
+Check 'Visual C++ was renewed' ((Get-Content $log -Raw) -match 'permission for Visual C\+\+')
+$bp = & "$dir\venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$dir\jarvis'); import builder; print(builder._system_python())" | Select-Object -Last 1
+$t1 = & $bp -c "import sys; print('runs', sys.version_info[0])"
+Check "builds find a Python: $bp" ($t1 -eq 'runs 3')
 Check 'nobody else''s keys' (-not (Test-Path "$dir\keys.json"))
 
 $skin = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\NOTFOUND'
@@ -86,7 +95,7 @@ $set2 = $set -replace 'AgentName=[^\r\n]*', 'AgentName=MyOwnName'; [IO.File]::Wr
 $ver = [IO.Path]::GetFileNameWithoutExtension($Exe) -replace 'JARVIS-Setup-'
 $feed = Join-Path $env:RUNNER_TEMP 'feed'; New-Item -ItemType Directory -Force $feed | Out-Null; Copy-Item $Exe $feed
 @{ version = $ver; sha256 = (Get-FileHash $Exe).Hash.ToLower(); notes = @('Test note.') } | ConvertTo-Json | Set-Content "$feed\latest.json"
-$web = Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1', '--directory', "`"$feed`"" -PassThru -WindowStyle Hidden
+$web = Start-Process $hostPython -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1', '--directory', "`"$feed`"" -PassThru -WindowStyle Hidden
 function StopJarvis { Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\venv\*" } | Stop-Process -Force; Start-Sleep 3 }
 StopJarvis
 Set-Content "$dir\.jarvis-install" '0.0.1' -NoNewline
@@ -122,7 +131,7 @@ Check 'widget backup' (@(Get-ChildItem "$dir\backup" -Directory -ErrorAction Sil
 '== remove'
 Set-Content "$dir\not-ours.txt" 'x'
 $null = Run "$dir\Uninstall.exe" "/S _?=$dir"
-Check 'program is gone' (-not (Test-Path "$dir\jarvis") -and -not (Test-Path "$dir\venv"))
+Check 'program is gone' (-not (Test-Path "$dir\jarvis") -and -not (Test-Path "$dir\venv") -and -not (Test-Path "$dir\python"))
 Check 'keys are kept unless you say so' (Test-Path "$dir\keys.json")
 Check 'other files are left alone' (Test-Path "$dir\not-ours.txt")
 

@@ -10,7 +10,7 @@ Included in this repository:
 
 Downloaded by the installer from the makers, not included here:
 
-- Python (PSF licence), Rainmeter (GPL-2.0), Microsoft Visual C++ and WebView2
+- Python (PSF licence, the build from python-build-standalone by Astral), Rainmeter (GPL-2.0), Microsoft Visual C++ and WebView2
 - MediaPlayer plugin by Tudor Butufei (CC BY-SA 4.0) and Chameleon plugin by Socks the Fox
 - Kokoro voice (Apache-2.0) through kokoro-onnx, openWakeWord with its "hey jarvis" model (the model is CC BY-NC-SA 4.0, so not for commercial use)
 - The Python packages in `requirements.txt`, each with its own licence

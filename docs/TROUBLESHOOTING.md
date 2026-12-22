@@ -4,6 +4,8 @@
 
 | Problem | Fix |
 |---|---|
+| Something about Python missing | Run the newest installer over it. JARVIS brings his own Python now, you don't need to install one. |
+| "DLL load failed", or MSVCP140.dll is missing | Install [Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe), restart the PC, run Repair.bat. |
 | Installer stopped | Read the last lines, or `logs\setup.log`. Run Repair.bat. |
 | "Windows protected your PC" | More info, Run anyway. |
 | Virus scanner complains | It can distrust new, unsigned installers. Check that your file has the SHA-256 code in `download/JARVIS-Setup-1.2.0.exe.sha256`. |

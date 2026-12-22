@@ -66,13 +66,13 @@ No notification? Run the newer installer by hand and pick the same folder. Eithe
 
 ## Removing
 
-Windows Settings, Apps, JARVIS, Uninstall. It asks whether to delete your keys and settings too. Rainmeter and Python stay, remove them in the same list if you want.
+Windows Settings, Apps, JARVIS, Uninstall. It asks whether to delete your keys and settings too. Rainmeter stays, remove it in the same list if you want.
 
 ## Installing by hand
 
 Only needed if the installer doesn't work for you.
 
-1. Install [Python 3.11.9 (64-bit)](https://www.python.org/downloads/release/python-3119/) and, for the widgets, [Rainmeter](https://www.rainmeter.net/).
+1. For the widgets, install [Rainmeter](https://www.rainmeter.net/). Python comes by itself.
 2. Download this repository (green **Code** button, **Download ZIP**) and unzip it somewhere permanent.
 3. Double-click **Repair.bat**.
 4. Double-click **Start-Jarvis.bat**.
@@ -82,7 +82,7 @@ Only needed if the installer doesn't work for you.
 | Program | Link |
 |---|---|
 | Rainmeter | https://www.rainmeter.net/ |
-| Python 3.11.9 | https://www.python.org/downloads/release/python-3119/ |
+| Python 3.11 | comes with JARVIS, from https://github.com/astral-sh/python-build-standalone |
 | Visual C++ | https://aka.ms/vs/17/release/vc_redist.x64.exe |
 | WebView2 | https://developer.microsoft.com/microsoft-edge/webview2/ |
 | MediaPlayer plugin | https://github.com/i2002/RainmeterMediaPlayer/releases |
