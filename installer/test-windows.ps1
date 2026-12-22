@@ -42,6 +42,13 @@ Check 'assistant answers' (Up 'http://127.0.0.1:8766/ping')
 Check 'app page' (Up 'http://127.0.0.1:8766/app')
 Check 'checks' (Up 'http://127.0.0.1:8766/app/checks')
 Check 'settings' (Up 'http://127.0.0.1:8766/app/settings')
+Check 'globe page' (Up 'http://127.0.0.1:8766/world')
+Check 'globe engine' (Up 'http://127.0.0.1:8766/world/lib/maplibre-gl.mjs')
+foreach ($t in @('cams', '"items": ?\[\['), @('ships?lat=59.9&lon=24.9&z=6', '\d{9}'), @('flights?lat=51.9&lon=4.5&z=6', '\[\['), @('quakes', '\[')) {
+  $r = ''; for ($i = 0; $i -lt 4 -and $r -notmatch $t[1]; $i++) { try { $r = (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766/world/$($t[0])" -TimeoutSec 60).Content } catch { $r = "$_" }; if ($r -notmatch $t[1]) { Start-Sleep 5 } }
+  # Live services of others can be down, so this informs and doesn't block a release.
+  "$(if ($r -match $t[1]) { 'OK   ' } else { 'INFO ' }) live $($t[0].Split('?')[0]): $($r.Length) characters, starts with $($r.Substring(0, [Math]::Min(110, $r.Length)))"
+}
 Start-Sleep 12
 $w = Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS'
 Check 'app window is open' ([bool]$w)

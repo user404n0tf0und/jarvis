@@ -1053,12 +1053,12 @@ def start_phone():
     url = f"http://{ip}:{pc.get('port', 8767)}/?k={PHONE_PIN}"
     try:
         f.write_text(_j.dumps({"pin": PHONE_PIN, "url": url}, indent=2), encoding="utf-8")
-        (BASE / "Telefoon-link.txt").write_text(
+        (BASE / "Phone-link.txt").write_text(
             "Open this link on your phone (same Wi-Fi) and add it to your home screen:\n\n" + url +
             "\n\nDon't share this link: whoever has it can control Jarvis.\n", encoding="utf-8")
         srv = ThreadingHTTPServer(("0.0.0.0", int(pc.get("port", 8767))), Phone)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        print(f"[jarvis] Phone remote on port {pc.get('port', 8767)} (link in Telefoon-link.txt)")
+        print(f"[jarvis] Phone remote on port {pc.get('port', 8767)} (link in Phone-link.txt)")
     except Exception as e:
         print("[jarvis] Phone remote failed:", e)
 
