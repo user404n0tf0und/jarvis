@@ -23,7 +23,7 @@ HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "quiet_from": 23, "quiet_to": 8,
-            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "quake_min": 6.0}
+            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "quake_min": 6.0}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -343,6 +343,15 @@ def build_finished(ok: bool, title: str, summary: str = ""):
         alert("build", f"{title or 'Build'} {'is finished' if ok else 'failed'}", summary[:200], colour="green" if ok else "red")
 
 
+def _tell_update(n: dict) -> bool:
+    if _game or not conf()["alert_updates"]:
+        return False
+    text = (n["notes"][0].rstrip(".") if n["notes"] else "Open Settings to install it")
+    alert("update", f"JARVIS {n['version']} is ready", text[:200])
+    _control({"do": "notify", "title": f"JARVIS {n['version']} is ready", "text": "Open JARVIS and go to Settings to install it."}, 2)
+    return True
+
+
 def _watch():
     import world
     seen, first, iss_next, iss_near, quake_next = set(), True, 0.0, False, 0.0
@@ -616,8 +625,10 @@ def settings() -> dict:
     except Exception as e:
         print("[app] microphones:", e)
     c = A.cfg
+    import hotkey
     import modes
-    return {**conf(), "wall": None, "keys": [{"name": n, "set": bool(k.get(i))} for i, n in KEY_NAMES.items()], "mics": mics, "mic": A.input_name,
+    import updates
+    return {**conf(), "wall": None, "keys": [{"name": n, "set": bool(k.get(i))} for i, n in KEY_NAMES.items()], "mics": mics, "mic": A.input_name, "hotkey": hotkey.label(), "update": updates.status(),
             "speed": (c.get("tts") or {}).get("speed", 1.0), "wake": (c.get("wake") or {}).get("enabled", False),
             "clap": (c.get("clap") or {}).get("enabled", True), "modes": modes.all_modes(), "autostart": _autostart(), "phone": (BASE / "phone.json").exists(),
             "tools": [i for i, f in BATS.items() if (BASE / f).exists()]}
@@ -644,6 +655,9 @@ def save_config(d: dict) -> bool:
         if isinstance(d.get("mic"), str) and d["mic"].strip():
             c["input_device"] = [d["mic"].strip()[:60].lower()]
             restart = True
+        if isinstance(d.get("hotkey"), str):
+            import hotkey
+            c["hotkey"] = A.cfg["hotkey"] = hotkey.set_keys(d["hotkey"])       # works right away
         shutil.copyfile(f, BASE / "config.bak.json")
         _write(f, c)
         return restart
@@ -719,6 +733,7 @@ def serve(h, p: str, last: dict):
         return h._file(UI / "app" / m.group(1), MIME[Path(m.group(1)).suffix] + ("" if p.endswith("png") else "; charset=utf-8"))
     act = p[5:]
     if act == "state":
+        import updates
         try:
             n = int(q.get("since", 0))
         except ValueError:
@@ -729,7 +744,8 @@ def serve(h, p: str, last: dict):
         with _lock:
             ev = [e for e in _events if e["seq"] > n and now - e["t"] < 25]
         return h._json({"seq": _seq, "events": ev, "state": A.state, "level": round(min(1, _level * 5), 3), "user": last.get("user", ""),
-                        "reply": last.get("reply", ""), "game": _game, "brief": _brief_on.is_set()})
+                        "reply": last.get("reply", ""), "game": _game, "brief": _brief_on.is_set(),
+                        "update": updates.available()})
     if act == "vitals":
         return h._json(vitals())
     if act == "checks":
@@ -862,6 +878,14 @@ def _post(act: str, d: dict) -> dict:
             _autostart(d["autostart"])
         save_conf(**d)
         return {"ok": True, "restart": restart}
+    if act == "hotkey":
+        import hotkey
+        k = "right ctrl" if d.get("do") == "reset" else hotkey.record()
+        save_config({"hotkey": k})
+        return {"ok": True, "label": hotkey.label()}
+    if act == "update":
+        import updates
+        return updates.install() if d.get("do") == "install" else {"ok": True, "update": updates.check()}
     if act == "tool":
         f = BATS.get(d.get("name"))
         if not f or not (BASE / f).exists():
@@ -876,3 +900,5 @@ def start(assistant, hub):
     A = assistant
     hub.listeners.append(_on_hub)
     threading.Thread(target=_watch, daemon=True).start()
+    import updates
+    updates.start(_tell_update)

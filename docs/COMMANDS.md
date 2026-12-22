@@ -1,6 +1,6 @@
 # What you can say
 
-Start with **"hey Jarvis"**, tap the **right Ctrl** key, or type in the bar at the bottom of the app. You don't need these exact words. Many also work in Dutch, he answers in English.
+Start with **"hey Jarvis"**, tap the talk key (**right Ctrl**, or your own choice in Settings), or type in the bar at the bottom of the app. You don't need these exact words. Many also work in Dutch, he answers in English.
 
 ## App
 - Open mission control / the camera wall / the media deck / history

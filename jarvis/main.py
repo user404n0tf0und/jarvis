@@ -825,35 +825,10 @@ PORT = int(cfg.get("port", 8766))
 
 
 def setup_hotkey():
-    """Tap the hotkey (press and release without another key) to toggle listening."""
-    if TEST_MODE:
-        return
-    try:
-        import keyboard
-    except Exception as e:
-        print("[jarvis] Global hotkey unavailable:", e)
-        return
-    hk = cfg.get("hotkey", "right ctrl").lower()
-    st = {"down": False, "combo": False, "t": 0.0}
-
-    def on_event(e):
-        name = (e.name or "").lower()
-        if name == hk:
-            if e.event_type == "down":
-                if not st["down"]:
-                    st.update(down=True, combo=False, t=time.time())
-            else:
-                if st["down"] and not st["combo"] and time.time() - st["t"] < 0.8:
-                    threading.Thread(target=assistant.toggle, daemon=True).start()
-                st["down"] = False
-        elif st["down"] and e.event_type == "down":
-            st["combo"] = True
-
-    try:
-        keyboard.hook(on_event)
-        print(f"[jarvis] Hotkey ready: tap {hk} to talk.")
-    except Exception as e:
-        print("[jarvis] Couldn't register the hotkey:", e)
+    """Tap the hotkey to toggle listening. Which key it is can change while running (Settings in the app)."""
+    if not TEST_MODE:
+        import hotkey
+        hotkey.start(cfg.get("hotkey"), assistant.toggle)
 
 
 class Control(BaseHTTPRequestHandler):

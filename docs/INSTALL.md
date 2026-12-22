@@ -29,7 +29,7 @@ You only see it once. Lost it? Just make a new one.
 Open **JARVIS** from your desktop. He asks five things:
 
 1. **City**, for the weather and alerts.
-2. **Microphone.** Pick the one you really use.
+2. **Microphone.** Pick the one you really use. You can also choose the key you tap to talk.
 3. **Keys.** Click **Add keys**. A black window opens. Paste your Groq key with a right-click and press Enter. You don't see anything appear, that is normal. Press Enter to skip the others.
 4. **Extras:** lamps, Spotify, and starting with Windows.
 5. **Start.** JARVIS restarts once.
@@ -60,7 +60,9 @@ Good to know: the widget texts are partly Dutch, and the weather widget uses Bui
 
 ## Updating
 
-Run the newer installer and pick the same folder. Your keys, settings, protocols, lamps and dock stay. A copy of your widgets goes to the `backup` folder first.
+JARVIS tells you when there is an update. Open **Settings**, read what is new, and click **Install update**. He closes, updates himself and comes back.
+
+No notification? Run the newer installer by hand and pick the same folder. Either way your keys, settings, protocols, lamps and dock stay. A copy of your widgets goes to the `backup` folder first.
 
 ## Removing
 

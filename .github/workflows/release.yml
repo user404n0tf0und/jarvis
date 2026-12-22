@@ -1,60 +1,73 @@
-# Builds the installer, tries it on a clean Windows PC, and publishes it when everything works.
-# By hand on the Actions page: tests the installer that is in download/.
-# For a version tag (v1.0.1): builds a new one, tests it, and puts it under Releases.
+# Publish an update: Actions, Installer, Run workflow, fill in a version and what is new.
+# It builds the installer, tries it on a clean Windows PC, and only when everything works it goes to download/.
+# Everybody who has JARVIS installed gets a notification within three hours. Without a version it only tests.
 name: Installer
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, for example 1.1.1. Empty = only test the current installer."
+        required: false
+        default: ""
+      notes:
+        description: "What is new? Separate points with a |"
+        required: false
+        default: ""
 permissions:
   contents: write
+concurrency: installer
 jobs:
   installer:
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }}
+      NOTES: ${{ inputs.notes }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Take the installer from download/
-        if: github.ref_type != 'tag'
+        if: inputs.version == ''
         shell: pwsh
         run: |
-          $f = Get-ChildItem download\JARVIS-Setup-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
+          $f = Get-ChildItem download\JARVIS-Setup-*.exe | Select-Object -Last 1
           if ((Get-FileHash $f).Hash -ne (Get-Content "$f.sha256").Split(' ')[0]) { throw 'The SHA-256 does not match.' }
-          "Testing $($f.Name) $((Get-FileHash $f).Hash.ToLower())"
           "VERSION=$($f.BaseName -replace 'JARVIS-Setup-')" >> $env:GITHUB_ENV
           New-Item -ItemType Directory -Force dist | Out-Null; Copy-Item $f dist
       - name: Build
-        if: github.ref_type == 'tag'
+        if: inputs.version != ''
         shell: pwsh
         run: |
-          $v = $env:GITHUB_REF_NAME.TrimStart('v')
-          "VERSION=$v" >> $env:GITHUB_ENV
+          if ($env:VERSION -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}$') { throw 'A version looks like 1.2.3.' }
+          $old = Get-ChildItem download\JARVIS-Setup-*.exe | ForEach-Object { [version]($_.BaseName -replace 'JARVIS-Setup-') } | Sort-Object | Select-Object -Last 1
+          if ($old -and [version]$env:VERSION -le $old) { throw "The version has to be higher than $old, otherwise nobody gets the update." }
+          if (-not $env:NOTES.Trim()) { throw 'Write down what is new.' }
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           New-Item -ItemType Directory -Force dist | Out-Null
-          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" -V2 "-DVERSION=$v" installer\jarvis.nsi
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" -V2 "-DVERSION=$env:VERSION" installer\jarvis.nsi
           if ($LASTEXITCODE) { exit 1 }
-          $f = "dist\JARVIS-Setup-$v.exe"
-          "$((Get-FileHash $f).Hash.ToLower())  JARVIS-Setup-$v.exe" | Set-Content "$f.sha256"
       - name: Install, start, update and remove on this Windows
         shell: pwsh
         run: ./installer/test-windows.ps1 -Exe "dist\JARVIS-Setup-$env:VERSION.exe" *>&1 | Tee-Object test.log
-      - name: Publish the release
-        if: github.ref_type == 'tag'
+      - name: Publish
+        if: inputs.version != ''
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          $sha = (Get-Content "dist\JARVIS-Setup-$env:VERSION.exe.sha256").Split(' ')[0]
-          @"
-          Download **JARVIS-Setup-$env:VERSION.exe** below and follow the [install guide](https://github.com/$env:GITHUB_REPOSITORY/blob/main/docs/INSTALL.md).
-
-          Windows shows "Windows protected your PC", because the installer has no paid certificate: click **More info**, then **Run anyway**.
-
-          This file was installed, started, updated and removed on a clean Windows machine before it was published.
-          SHA-256: ``$sha``
-          "@ | Set-Content notes.md
-          gh release create $env:GITHUB_REF_NAME "dist\JARVIS-Setup-$env:VERSION.exe" "dist\JARVIS-Setup-$env:VERSION.exe.sha256" --title "JARVIS $env:VERSION" --notes-file notes.md
-          if ($LASTEXITCODE) { gh release upload $env:GITHUB_REF_NAME "dist\JARVIS-Setup-$env:VERSION.exe" "dist\JARVIS-Setup-$env:VERSION.exe.sha256" --clobber }
+          $name = "JARVIS-Setup-$env:VERSION.exe"; $sha = (Get-FileHash "dist\$name").Hash.ToLower()
+          Remove-Item download\JARVIS-Setup-*
+          Copy-Item "dist\$name" download
+          [IO.File]::WriteAllText("$PWD\download\$name.sha256", "$sha  $name`n")
+          $notes = @($env:NOTES.Split('|') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+          [IO.File]::WriteAllText("$PWD\download\latest.json", ((ConvertTo-Json ([ordered]@{ version = $env:VERSION; sha256 = $sha; date = (Get-Date -Format 'yyyy-MM-dd'); notes = $notes })) + "`n"))
+          foreach ($f in 'README.md', 'docs\INSTALL.md', 'docs\TROUBLESHOOTING.md') {
+            $t = [IO.File]::ReadAllText("$PWD\$f"); [IO.File]::WriteAllText("$PWD\$f", ($t -replace 'JARVIS-Setup-\d+\.\d+\.\d+\.exe', $name))
+          }
+          $log = if (Test-Path CHANGELOG.md) { [IO.File]::ReadAllText("$PWD\CHANGELOG.md") -replace '^# What is new\s*', '' } else { '' }
+          [IO.File]::WriteAllText("$PWD\CHANGELOG.md", "# What is new`n`n## $env:VERSION, $(Get-Date -Format 'yyyy-MM-dd')`n`n$(($notes | ForEach-Object { "- $_" }) -join "`n")`n`n$log")
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A download README.md docs CHANGELOG.md
+          git commit -m "JARVIS $env:VERSION"
+          git pull --rebase origin main; git push origin HEAD:main
+          if ($LASTEXITCODE) { exit 1 }
       - name: Leave the reason with the commit
         if: failure()
         shell: pwsh

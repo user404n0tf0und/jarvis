@@ -49,6 +49,19 @@ foreach ($t in @('cams', '"items": ?\[\['), @('ships?lat=59.9&lon=24.9&z=6', '\d
   # Live services of others can be down, so this informs and doesn't block a release.
   "$(if ($r -match $t[1]) { 'OK   ' } else { 'INFO ' }) live $($t[0].Split('?')[0]): $($r.Length) characters, starts with $($r.Substring(0, [Math]::Min(110, $r.Length)))"
 }
+
+'== talk key'
+function Post([string]$u, $body) { return (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766$u" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) -TimeoutSec 120).Content }
+function Press([string]$k) { & "$dir\venv\Scripts\python.exe" -c "import keyboard,time,sys; keyboard.press(sys.argv[1]); time.sleep(.1); keyboard.release(sys.argv[1]); time.sleep(.5)" $k }
+$job = Start-Job { (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/hotkey' -Method Post -ContentType 'application/json' -Body '{"do":"record"}').Content }
+Start-Sleep 5; Press 'ctrl+shift+f9'
+$r = "$(Receive-Job $job -Wait -ErrorAction SilentlyContinue)"; "answer: $r"
+Check 'a pressed combination becomes the talk key' ($r -match 'Ctrl \+ Shift \+ F9')
+Check 'talk key is saved' ((Get-Content "$dir\config.json" -Raw) -match '"hotkey": "ctrl\+shift\+f9"')
+$before = @(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count
+Press 'ctrl+shift+f9'; Press 'f9'; Start-Sleep 1
+Check 'the new key works right away, half of it does not' ((@(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count - $before) -eq 1)
+
 Start-Sleep 12
 $w = Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS'
 Check 'app window is open' ([bool]$w)
@@ -60,8 +73,33 @@ foreach ($l in 'app.log', 'jarvis.log') { if (Test-Path "$dir\logs\$l") { "-- $l
 Set-Content "$dir\keys.json" '{"groq":"keep-me"}'
 Set-Content "$dir\cues.json" '{"cues":[],"mine":1}'
 $set2 = $set -replace 'AgentName=[^\r\n]*', 'AgentName=MyOwnName'; [IO.File]::WriteAllText("$skin\@Resources\Settings.inc", $set2)
-$code = Run $Exe '/S'
-Check "update ends without an error (code $code)" ($code -eq 0)
+# The real way: an older copy finds the update, gets clicked, and has to come back by itself. A small web server here plays GitHub.
+$ver = [IO.Path]::GetFileNameWithoutExtension($Exe) -replace 'JARVIS-Setup-'
+$feed = Join-Path $env:RUNNER_TEMP 'feed'; New-Item -ItemType Directory -Force $feed | Out-Null; Copy-Item $Exe $feed
+@{ version = $ver; sha256 = (Get-FileHash $Exe).Hash.ToLower(); notes = @('Test note.') } | ConvertTo-Json | Set-Content "$feed\latest.json"
+$web = Start-Process python -ArgumentList '-m', 'http.server', '8799', '--bind', '127.0.0.1', '--directory', "`"$feed`"" -PassThru -WindowStyle Hidden
+function StopJarvis { Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$dir\venv\*" } | Stop-Process -Force; Start-Sleep 3 }
+StopJarvis
+Set-Content "$dir\.jarvis-install" '0.0.1' -NoNewline
+Add-Content "$dir\jarvis\updates.py" '# old file'
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JARVIS.lnk')
+$env:JARVIS_UPDATE_FEED = 'http://127.0.0.1:8799/latest.json'
+Start-Process "$dir\venv\Scripts\pythonw.exe" "`"$dir\jarvis\app.py`"" -WorkingDirectory $dir
+for ($i = 0; $i -lt 60 -and -not (Up 'http://127.0.0.1:8766/ping'); $i++) { Start-Sleep 2 }
+$told = ''; for ($i = 0; $i -lt 30 -and $told -notmatch 'is ready'; $i++) { Start-Sleep 2; $told = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/alerts').Content }
+Check 'tells you there is an update' ($told -match "JARVIS $([regex]::Escape($ver)) is ready")
+Check 'notification left no error' (-not (Select-String 'notification:' "$dir\logs\app.log" -Quiet))
+$r = try { Post '/app/update' @{ do = 'install' } } catch { "$_" }; "answer: $r"
+for ($i = 0; $i -lt 90 -and -not ((Get-Content "$dir\.jarvis-install" -Raw) -eq $ver -and (Get-Content $log | Select-Object -Last 3) -match 'Done\.' -and (Up 'http://127.0.0.1:8766/ping')); $i++) { Start-Sleep 3 }
+Check 'update installed itself' ((Get-Content "$dir\.jarvis-install" -Raw) -eq $ver -and -not (Select-String '# old file' "$dir\jarvis\updates.py" -Quiet))
+Check 'JARVIS came back by himself' (Up 'http://127.0.0.1:8766/ping')
+Check 'the update window closed' (-not (Get-Process 'JARVIS-Setup*' -ErrorAction SilentlyContinue))
+Check 'the app is open again' ([bool](Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS'))
+$s = try { (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/settings').Content | ConvertFrom-Json } catch { $null }
+Check 'talk key stays' ($s.hotkey -eq 'Ctrl + Shift + F9')
+Check 'city stays' ($s.home_city -eq 'Utrecht')
+Check 'a removed desktop shortcut stays removed' (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JARVIS.lnk')))
+Stop-Process $web -Force
 Check 'keys stay' ((Get-Content "$dir\keys.json" -Raw) -match 'keep-me')
 Check 'protocols stay' ((Get-Content "$dir\cues.json" -Raw) -match 'mine')
 Check 'widget settings stay' ((Get-Content "$skin\@Resources\Settings.inc" -Raw) -match 'AgentName=MyOwnName')

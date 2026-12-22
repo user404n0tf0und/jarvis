@@ -162,6 +162,14 @@ class App:
             start_server()
         threading.Thread(target=go, daemon=True).start()
 
+    def notify(self, title, text):
+        """A normal Windows notification, so it also shows up when the window is closed."""
+        try:
+            if self.icon:
+                self.icon.notify(text, title)
+        except Exception as e:
+            print("[app] notification:", e)
+
     def quit(self, stop_jarvis=False):
         self.quitting = True
         if stop_jarvis:
@@ -178,7 +186,8 @@ class App:
     def do(self, m: dict):
         d = m.get("do")
         fn = {"show": lambda: self.show(), "full": lambda: self.show(), "mini": self.go_mini, "hide": lambda: (self.save(), self.win.hide()),
-              "fullscreen": self.win.toggle_fullscreen, "restart": self.restart, "quit": self.quit}.get(d)
+              "fullscreen": self.win.toggle_fullscreen, "restart": self.restart, "quit": self.quit,
+              "notify": lambda: self.notify(str(m.get("title", ""))[:60], str(m.get("text", ""))[:200])}.get(d)
         if fn:
             threading.Thread(target=fn, daemon=True).start()
         return d == "ping" or fn is not None

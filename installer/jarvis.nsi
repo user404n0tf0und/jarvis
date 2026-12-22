@@ -5,6 +5,7 @@ Unicode true
 !include nsDialogs.nsh
 !include x64.nsh
 !include FileFunc.nsh
+!include Sections.nsh
 !ifndef VERSION
   !define VERSION "1.0.0"
 !endif
@@ -26,15 +27,19 @@ VIAddVersionKey "LegalCopyright" "page404notfound"
 Var City
 Var CityBox
 Var SetupFailed
+Var Update        ; 1 = started by the app to update itself: no questions, only the progress window
 
 !define MUI_ICON "..\jarvis\ui\app\jarvis.ico"
 !define MUI_UNICON "..\jarvis\ui\app\jarvis.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Hello. I am JARVIS."
 !define MUI_WELCOMEPAGE_TEXT "This installs the JARVIS voice assistant and app, and if you like the NOTFOUND desktop widgets.$\r$\n$\r$\nYou need internet and about 2 GB of free space. It takes 5 to 15 minutes, most of it downloading.$\r$\n$\r$\nWindows may ask for permission once or twice, for Microsoft's Visual C++ and for Rainmeter."
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !insertmacro MUI_PAGE_COMPONENTS
 Page custom CityPage CityLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipOnUpdate
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirLeave
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -65,16 +70,6 @@ Page custom CityPage CityLeave
   nsExec::Exec `"$R9" -NoProfile -ExecutionPolicy Bypass -Command "Get-Process python,pythonw -ErrorAction SilentlyContinue | Where-Object { $$_.Path -like ($$env:JDIR + '\venv\*') } | Stop-Process -Force; Start-Sleep 1"`
   Pop $0
 !macroend
-
-Function .onInit
-  ${IfNot} ${RunningX64}
-    MessageBox MB_ICONSTOP "JARVIS needs 64-bit Windows 10 or 11."
-    Abort
-  ${EndIf}
-  ${GetParameters} $0
-  ${GetOptions} $0 "/CITY=" $City
-  StrCpy $SetupFailed "0"
-FunctionEnd
 
 Section "JARVIS (voice assistant and app)" SecJarvis
   SectionIn RO
@@ -129,12 +124,45 @@ Section "-Setup"
     SetErrorLevel 2
     MessageBox MB_ICONEXCLAMATION "Setup did not finish. The reason is in the last lines of the list behind this message.$\r$\n$\r$\nRun Repair.bat in $INSTDIR to try again, nothing is lost." /SD IDOK
   ${EndIf}
-  CreateShortcut "$DESKTOP\JARVIS.lnk" "$INSTDIR\venv\Scripts\pythonw.exe" '"$INSTDIR\jarvis\app.py"' "$INSTDIR\jarvis\ui\app\jarvis.ico"
+  ${If} $Update != "1"
+    CreateShortcut "$DESKTOP\JARVIS.lnk" "$INSTDIR\venv\Scripts\pythonw.exe" '"$INSTDIR\jarvis\app.py"' "$INSTDIR\jarvis\ui\app\jarvis.ico"
+  ${EndIf}
   CreateDirectory "$SMPROGRAMS\JARVIS"
   CreateShortcut "$SMPROGRAMS\JARVIS\JARVIS.lnk" "$INSTDIR\venv\Scripts\pythonw.exe" '"$INSTDIR\jarvis\app.py"' "$INSTDIR\jarvis\ui\app\jarvis.ico"
   CreateShortcut "$SMPROGRAMS\JARVIS\Change keys.lnk" "$INSTDIR\Keys.bat"
   CreateShortcut "$SMPROGRAMS\JARVIS\Repair.lnk" "$INSTDIR\Repair.bat"
+  ${If} $Update == "1"
+    Call StartApp
+  ${EndIf}
 SectionEnd
+
+Function .onInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_ICONSTOP "JARVIS needs 64-bit Windows 10 or 11." /SD IDOK
+    Abort
+  ${EndIf}
+  ${GetParameters} $0
+  ${GetOptions} $0 "/CITY=" $City
+  StrCpy $SetupFailed "0"
+  StrCpy $Update "0"
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $Update "1"
+    SetAutoClose true
+  ${EndIf}
+  ; somebody who chose no widgets the first time doesn't want them now either
+  ${If} ${FileExists} "$INSTDIR\.jarvis-install"
+  ${AndIfNot} ${FileExists} "$INSTDIR\rainmeter\*.*"
+    !insertmacro UnselectSection ${SecSkins}
+  ${EndIf}
+FunctionEnd
+
+Function SkipOnUpdate
+  ${If} $Update == "1"
+    Abort
+  ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecJarvis} "The assistant, the app with globe, cameras, lights and media, and a British voice."
@@ -142,6 +170,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function CityPage
+  Call SkipOnUpdate
   !insertmacro MUI_HEADER_TEXT "Where do you live?" "For the weather, the rain radar and space station alerts."
   nsDialogs::Create 1018
   Pop $0
@@ -192,6 +221,7 @@ FunctionEnd
 
 Function FinishPre
   ${If} $SetupFailed == "1"
+  ${OrIf} $Update == "1"
     Abort
   ${EndIf}
 FunctionEnd
