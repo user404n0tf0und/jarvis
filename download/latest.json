@@ -1,9 +1,10 @@
 {
-  "version": "1.1.0",
-  "sha256": "6e3bec314323c6e9f4a69b0e581619d38fab7002fd3fd3b925a98c3848e9d05e",
+  "version": "1.2.0",
+  "sha256": "42687de144a393b02d8aacdfbbd915c3c1fae5abec79cb17e910d8dcd5370164",
   "date": "2026-12-22",
   "notes": [
-    "You can choose your own key or key combination to talk to Jarvis, in Settings under Voice. It works right away.",
-    "Jarvis tells you when there is an update and installs it with one click, in Settings under Updates."
+    "Scene songs: nine moments from the Iron Man movies, each with its own song, on the Media screen. Add your own copy of the song, or let it play on Spotify Premium.",
+    "Each scene has a start time, a length, its own phrases, and can start by itself, for example with a double clap or when a build is finished.",
+    "New installations have a new start sound."
   ]
 }
