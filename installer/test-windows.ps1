@@ -94,7 +94,11 @@ for ($i = 0; $i -lt 90 -and -not ((Get-Content "$dir\.jarvis-install" -Raw) -eq 
 Check 'update installed itself' ((Get-Content "$dir\.jarvis-install" -Raw) -eq $ver -and -not (Select-String '# old file' "$dir\jarvis\updates.py" -Quiet))
 Check 'JARVIS came back by himself' (Up 'http://127.0.0.1:8766/ping')
 Check 'the update window closed' (-not (Get-Process 'JARVIS-Setup*' -ErrorAction SilentlyContinue))
-Check 'the app is open again' ([bool](Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS'))
+function AppWindow { return [bool](Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS') }
+$t0 = Get-Date; while (-not (AppWindow) -and ((Get-Date) - $t0).TotalSeconds -lt 40) { Start-Sleep 1 }
+"window after $([int]((Get-Date) - $t0).TotalSeconds) s"
+if (-not (AppWindow)) { Get-Process python, pythonw -ErrorAction SilentlyContinue | Format-Table Id, Path, MainWindowTitle | Out-String; Get-Content "$dir\logs\app.log" | Select-Object -Last 20 }
+Check 'the app is open again' (AppWindow)
 $s = try { (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/settings').Content | ConvertFrom-Json } catch { $null }
 Check 'talk key stays' ($s.hotkey -eq 'Ctrl + Shift + F9')
 Check 'city stays' ($s.home_city -eq 'Utrecht')
