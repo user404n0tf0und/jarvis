@@ -50,6 +50,15 @@ foreach ($t in @('cams', '"items": ?\[\['), @('ships?lat=59.9&lon=24.9&z=6', '\d
   "$(if ($r -match $t[1]) { 'OK   ' } else { 'INFO ' }) live $($t[0].Split('?')[0]): $($r.Length) characters, starts with $($r.Substring(0, [Math]::Min(110, $r.Length)))"
 }
 
+'== scene songs'
+$snd = "$dir\sounds\startup.wav"
+$r = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/song-file?id=boss&name=my%20song.wav' -Method Post -ContentType 'application/octet-stream' -InFile $snd).Content; "answer: $r"
+Check 'your own song is saved with the scene' ((Test-Path "$dir\songs\boss.wav") -and (Get-Content "$dir\songs.json" -Raw) -match 'my song.wav')
+$s = ((Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/songs').Content | ConvertFrom-Json).scenes
+Check 'nine scenes, one with a song' ($s.Count -eq 9 -and @($s | Where-Object source -eq 'file').Count -eq 1)
+$enc = & "$dir\venv\Scripts\python.exe" -c "import sys,io; sys.path.insert(0, r'$dir\jarvis'); import av,songs; c=av.open(r'$snd'); r=av.AudioResampler(format='flt', layout='stereo', rate=44100); print(sum(x.to_ndarray().size//2 for f in c.decode(c.streams.audio[0]) for x in r.resample(f)))"
+Check "the player reads music on this PC ($enc samples)" ([int]$enc -gt 100000)
+
 '== talk key'
 function Post([string]$u, $body) { return (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766$u" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) -TimeoutSec 120).Content }
 function Press([string]$k) { & "$dir\venv\Scripts\python.exe" -c "import keyboard,time,sys; keyboard.press(sys.argv[1]); time.sleep(.1); keyboard.release(sys.argv[1]); time.sleep(.5)" $k }
@@ -100,6 +109,7 @@ $t0 = Get-Date; while (-not (AppWindow) -and ((Get-Date) - $t0).TotalSeconds -lt
 if (-not (AppWindow)) { Get-Process python, pythonw -ErrorAction SilentlyContinue | Format-Table Id, Path, MainWindowTitle | Out-String; Get-Content "$dir\logs\app.log" | Select-Object -Last 20 }
 Check 'the app is open again' (AppWindow)
 $s = try { (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/settings').Content | ConvertFrom-Json } catch { $null }
+Check 'your song stays' ((Test-Path "$dir\songs\boss.wav") -and (Get-Content "$dir\songs.json" -Raw) -match 'my song.wav')
 Check 'talk key stays' ($s.hotkey -eq 'Ctrl + Shift + F9')
 Check 'city stays' ($s.home_city -eq 'Utrecht')
 Check 'a removed desktop shortcut stays removed' (-not (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JARVIS.lnk')))

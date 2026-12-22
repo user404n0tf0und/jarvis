@@ -1,6 +1,6 @@
 # JARVIS
 
-A voice assistant for Windows with its own app: talk to it, fly around a live globe, watch public cameras, control your lamps and Spotify, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
+A voice assistant for Windows with its own app: talk to it, fly around a live globe, watch public cameras, control your lamps and Spotify, give every moment its own movie song, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
 
 ![Home screen](docs/img/home.jpg)
 
@@ -37,7 +37,7 @@ Programs are checked before they run: by digital signature, or by a fixed SHA-25
 
 ## Private by design
 
-Your keys, lamps, settings and conversation history stay in the JARVIS folder on your PC. `.gitignore` keeps them out of this repository. What you say goes to the AI service you gave a key for.
+Your keys, lamps, songs, settings and conversation history stay in the JARVIS folder on your PC. `.gitignore` keeps them out of this repository. What you say goes to the AI service you gave a key for.
 
 ## Screens
 

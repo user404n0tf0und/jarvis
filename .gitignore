@@ -9,6 +9,8 @@ Phone-link.txt
 discord.json
 .spotify_token
 app.json
+songs.json
+songs/
 modes.json
 claude_path.txt
 config.bak.json

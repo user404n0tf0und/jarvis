@@ -23,7 +23,7 @@ HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "quiet_from": 23, "quiet_to": 8,
-            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "quake_min": 6.0}
+            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "song_volume": 0.7, "quake_min": 6.0}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -48,7 +48,7 @@ def save_conf(**kw) -> dict:
     with _lock:
         d = conf()
         for k, v in kw.items():
-            if k in DEFAULTS and isinstance(v, type(DEFAULTS[k])) or k in ("quake_min",) and isinstance(v, (int, float)):
+            if k in DEFAULTS and isinstance(v, type(DEFAULTS[k])) or k in ("quake_min", "song_volume") and isinstance(v, (int, float)) and not isinstance(v, bool):
                 d[k] = v
         _write(FILE, d)
         return d
@@ -125,6 +125,10 @@ _NAV = {
 
 def parse(t: str):
     a = lambda do, **k: {"type": "app", "do": do, **k}  # noqa: E731
+    import songs
+    s = songs.parse(t)
+    if s:
+        return s
     go = r"(?:(?:show|open|go to|switch to|bring up|take me to|ga naar|laat|toon)(?: me)?\s+)"
     for s, rx in _NAV.items():
         if re.fullmatch(rf"{go}(?:the |my |de |het |mijn )?(?:{rx})(?: zien)?", t) or (s in ("mission", "cameras") and re.fullmatch(rx, t)):
@@ -160,6 +164,12 @@ def run(a: dict):
         return "All systems online." if not bad else f"Online, except: {', '.join(bad).lower()}."
     if do == "briefing":
         return briefing()
+    if do == "song":
+        import songs
+        return songs.play(str(a.get("id")))
+    if do == "song_stop":
+        import songs
+        songs.stop()
     return None
 
 
@@ -196,6 +206,9 @@ def _check_game():
         g = False
     _game_hits = _game_hits + 1 if g else 0
     if g and _game_hits >= 2 or not g:      # two readings in a row, a theme refresh also closes them for a moment
+        if g and not _game:
+            import songs
+            songs.fire("game")
         _game = g
 
 
@@ -733,6 +746,7 @@ def serve(h, p: str, last: dict):
         return h._file(UI / "app" / m.group(1), MIME[Path(m.group(1)).suffix] + ("" if p.endswith("png") else "; charset=utf-8"))
     act = p[5:]
     if act == "state":
+        import songs
         import updates
         try:
             n = int(q.get("since", 0))
@@ -745,7 +759,7 @@ def serve(h, p: str, last: dict):
             ev = [e for e in _events if e["seq"] > n and now - e["t"] < 25]
         return h._json({"seq": _seq, "events": ev, "state": A.state, "level": round(min(1, _level * 5), 3), "user": last.get("user", ""),
                         "reply": last.get("reply", ""), "game": _game, "brief": _brief_on.is_set(),
-                        "update": updates.available()})
+                        "update": updates.available(), "song": songs.playing()})
     if act == "vitals":
         return h._json(vitals())
     if act == "checks":
@@ -766,6 +780,9 @@ def serve(h, p: str, last: dict):
         return h._json({"cues": protocols(), "apps": sorted((A.cfg.get("apps") or {}).keys())})
     if act == "history":
         return h._json({"rows": history(q.get("q", "")), "on": conf()["history"]})
+    if act == "songs":
+        import songs
+        return h._json({**songs.view(), "volume": conf()["song_volume"]})
     if act == "alerts":
         return h._json({"alerts": _alerts[::-1]})
     if act == "settings":
@@ -782,6 +799,21 @@ def serve(h, p: str, last: dict):
             "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max", "forecast_days": 3, "timezone": "auto"}).json())
         return h._json({"city": g[0], **d})
     return h._json({"error": "unknown"}, 404)
+
+
+def song_file(h):
+    """A song from the media screen: /app/song-file?id=boss&name=song.mp3 with the file itself as the body."""
+    import songs
+    q = {k: v[0] for k, v in parse_qs(urlparse(h.path).query).items()}
+    try:
+        return h._json({"ok": True, **songs.upload(q.get("id", ""), q.get("name", ""), h.rfile, int(h.headers.get("Content-Length") or 0))})
+    except ValueError as e:
+        h.close_connection = True
+        return h._json({"error": str(e)[:200]}, 400)
+    except Exception as e:
+        print("[songs] upload:", e)
+        h.close_connection = True
+        return h._json({"error": "Saving that file didn't work."}, 500)
 
 
 def post(h, p: str):
@@ -878,6 +910,24 @@ def _post(act: str, d: dict) -> dict:
             _autostart(d["autostart"])
         save_conf(**d)
         return {"ok": True, "restart": restart}
+    if act == "song":
+        import songs
+        do, sid = d.get("do"), str(d.get("id") or "")
+        if do == "play":
+            t = songs.play(sid)
+            if t:
+                raise ValueError(t)
+        elif do == "stop":
+            songs.stop()
+        elif do == "save":
+            return {"ok": True, "scene": songs.save(d)}
+        elif do == "delete":
+            songs.delete(sid)
+        elif do == "remove_file":
+            songs.remove_file(sid)
+        else:
+            raise ValueError("unknown")
+        return {"ok": True}
     if act == "hotkey":
         import hotkey
         k = "right ctrl" if d.get("do") == "reset" else hotkey.record()
@@ -900,5 +950,7 @@ def start(assistant, hub):
     A = assistant
     hub.listeners.append(_on_hub)
     threading.Thread(target=_watch, daemon=True).start()
+    import songs
     import updates
+    songs.start(assistant)
     updates.start(_tell_update)

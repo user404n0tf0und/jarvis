@@ -87,6 +87,8 @@ main { position: relative; overflow: hidden; }
       <div><div class="pn" style="margin-bottom:20px"><h2>Lamps</h2><div id="lamps" class="dim">Asking your lamps</div></div><div class="cards" id="scn"></div></div></div></section>
   <section class="sc" id="media"><div class="hd"><div><h1>Media deck</h1></div></div>
     <div class="pn" style="margin-bottom:20px"><div id="deck"></div></div>
+    <div class="pn" style="margin-bottom:20px"><div class="hd" style="margin-bottom:14px"><div><h2 style="margin:0">Scene songs</h2></div><div style="display:flex;gap:14px;align-items:center"><label style="display:flex;gap:10px;align-items:center"><span class="dim">Volume</span><input type="range" id="sgv" min="0" max="1" step=".05" style="width:130px"></label><button class="bt" id="sgn">New scene</button></div></div>
+      <p class="dim" style="margin-bottom:14px" id="sgi"></p><div id="sge" hidden></div><div class="cards" id="sgs" style="grid-template-columns:repeat(auto-fill,minmax(290px,1fr))"></div></div>
     <div class="pn"><h2>World radio</h2><form class="srch" id="rf"><input class="in" placeholder="City or country, like Tokyo" aria-label="Radio from"><button class="bt go">Tune in</button></form><div id="rl"><p class="dim">Pick a city and hear what's on air there right now.</p></div></div></section>
   <section class="sc" id="protocols"><div class="hd"><div><h1>Protocols</h1></div><div><button class="bt go" id="pnew">New protocol</button></div></div><div id="ed" class="pn" hidden style="margin-bottom:20px"></div><div class="cards" id="cues" style="grid-template-columns:repeat(auto-fill,minmax(290px,1fr))"></div></section>
   <section class="sc" id="history"><div class="hd"><div><h1>History</h1></div><div><input class="in" id="hq" placeholder="Search" aria-label="Search history" style="width:280px"><button class="bt bad" id="hc">Clear all</button></div></div><div id="hl"></div></section>
@@ -95,7 +97,7 @@ main { position: relative; overflow: hidden; }
 </main>
 <footer id="bar"><canvas id="sm" width="100" height="100" title="Talk"></canvas><div id="bs"><b id="b1">Online</b><div id="b2"></div></div>
   <form id="cmd"><input id="q" autocomplete="off" placeholder="Ask or tell Jarvis something" aria-label="Command for Jarvis"><button type="button" id="mic" aria-label="Talk to Jarvis"><svg width="16" height="20" viewBox="0 0 16 20" fill="none" stroke="#5fe1ff" stroke-width="1.6"><rect x="5" y="1" width="6" height="11" rx="3"/><path d="M1.5 9a6.500 6.500 0 0 0 13 0M8 15.500V19"/></svg></button></form>
-  <div id="br"><div id="rad" hidden><span id="rn"></span><button class="bt" id="rnx" style="padding:4px 9px">Next</button><button class="bt" id="rst2" style="padding:4px 9px">Stop</button></div><span id="clk"></span></div></footer>
+  <div id="br"><div id="sng" hidden style="display:flex;gap:10px;align-items:center"><span id="sngt"></span><button class="bt" id="sngx" style="padding:4px 9px">Stop</button></div><div id="rad" hidden><span id="rn"></span><button class="bt" id="rnx" style="padding:4px 9px">Next</button><button class="bt" id="rst2" style="padding:4px 9px">Stop</button></div><span id="clk"></span></div></footer>
 <div class="over" id="boot" hidden><div><canvas id="bc" width="900" height="900"></canvas><div><h1>J.A.R.V.I.S.</h1><ul id="bl"></ul></div></div></div>
 <div class="over" id="off" hidden><div><h1>Jarvis is off</h1><p class="dim">The app is open, but the assistant behind it isn't running.</p><button class="bt go" id="ston">Turn Jarvis on</button></div></div>
 <div class="over" id="wiz" hidden><div class="pn"><h1 id="wzT"></h1><p class="dim" id="wzS"></p><div class="body" id="wzB"></div><div class="btns"><button class="bt" id="wzP">Back</button><button class="bt go" id="wzN">Next</button></div></div></div>
@@ -123,11 +125,11 @@ function go(k) {
 }
 
 /* ---------- live state */
-let seq = 0, miss = 0;
-const EV = { nav: e => go(e.screen), boot: () => boot(), alert: e => { cur === "home" || toast(e.alert, 10000); alerts(); }, radio_stop: () => radioStop(), radio_next: () => tune(ri + 1) };
+let seq = 0, miss = 0, song = ""; $("sng").hidden = false; $("sng").style.display = "none";
+const EV = { nav: e => go(e.screen), boot: () => boot(), alert: e => { cur === "home" || toast(e.alert, 10000); alerts(); }, note: e => toast({ title: e.text }, 7000), radio_stop: () => radioStop(), radio_next: () => tune(ri + 1) };
 async function poll() {
   try {
-    const d = await get("/app/state?since=" + seq); miss = 0; $("off").hidden = true; const wasGame = game; state = d.state; level = d.level; game = d.game; seq = d.seq; $("n-settings").classList.toggle("new", !!d.update);
+    const d = await get("/app/state?since=" + seq); miss = 0; $("off").hidden = true; const wasGame = game; state = d.state; level = d.level; game = d.game; seq = d.seq; $("n-settings").classList.toggle("new", !!d.update); if (d.song !== song) { song = d.song; $("sng").style.display = song ? "flex" : "none"; $("sngt").textContent = song; if (song) radioStop(); if (cur === "media") songs(); }
     if (wasGame !== game) for (const f in frames) hush(f);
     const L = d.brief && state === "idle" ? "Briefing" : game ? "Game mode" : LABEL[state] || state; $("b1").textContent = $("hs").textContent = L;
     $("b2").textContent = d.reply || d.user; $("hy").textContent = d.user; $("hj").textContent = d.reply; if ($("hj").textContent === $("hy").textContent) $("hy").textContent = "";
@@ -208,6 +210,35 @@ function skip() { clearTimeout(rt); if ($("rad").hidden) return; if (++tries < 5
 function radioStop() { clearTimeout(rt); rh?.destroy(); rh = null; au.pause(); au.removeAttribute("src"); $("rad").hidden = true; drawR(); }
 au.onplaying = () => { clearTimeout(rt); tries = 0; $("rn").textContent = $("rn").title = list[ri].name; }; au.onerror = () => { if (!rh && au.getAttribute("src")) { clearTimeout(rt); rt = setTimeout(skip, 300); } }; $("rnx").onclick = () => { tries = 0; tune(ri + 1); }; $("rst2").onclick = radioStop;
 $("rf").onsubmit = async e => { e.preventDefault(); const v = e.target.querySelector("input").value.trim(); if (!v) return; $("rl").replaceChildren(el("p", "Searching the airwaves", "dim")); const d = await get("/app/stations?place=" + encodeURIComponent(v)).catch(() => ({ error: "The radio directory isn't answering." })); if (d.error || !d.stations.length) return $("rl").replaceChildren(el("p", d.error || "No stations there.", "dim")); list = d.stations; tries = 0; tune(0); };
+
+/* ---------- scene songs */
+const WHEN = [["voice", "Only when I ask"], ["clap", "Double clap (home protocol)"], ["build", "Jarvis starts building something"], ["retest", "Jarvis tests a project again"], ["done", "A build is finished"], ["game", "Game mode starts"]], toSec = s => { const m = /^(?:(\d+):)?(\d+(?:[.,]\d+)?)$/.exec(s.trim()); return m ? +(m[1] || 0) * 60 + +m[2].replace(",", ".") : NaN; }, stamp = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+let songsT = 0;
+async function songs() {
+  const me = ++songsT, d = await get("/app/songs").catch(() => null); if (!d || me !== songsT) return; $("sgv").value = d.volume;
+  $("sgi").textContent = "Add your own copy of a song to a scene. It stays on this PC. " + (d.spotify ? "No file? Then it plays on your Spotify, from the same second." : "Link Spotify and scenes without a file play there.");
+  $("sgs").replaceChildren(...d.scenes.map(s => {
+    const c = el("div", null, "cue"), b = el("div", null, "btns"), on = d.playing === s.id, up = el("input"), p = el("button", on ? "Stop" : "Play", "bt" + (s.source ? " go" : "")), f = el("button", s.source === "file" ? "Change file" : "Add song", "bt"), e = el("button", "Edit", "bt"); up.type = "file"; up.accept = ".mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.wma"; up.hidden = true;
+    c.append(el("b", s.title), el("p", [s.song, s.artist].filter(Boolean).join(", ") || s.name || "No song chosen"), el("small", [s.movie, s.start ? "from " + stamp(s.start) : "", s.december ? "December only" : ""].filter(Boolean).join(", ")), el("p", s.when === "voice" ? (s.say[0] ? `Say "${s.say[0]}"` : "Press Play") : WHEN.find(w => w[0] === s.when)[1], "dim"), el("small", s.source === "file" ? "Your file: " + s.name : s.source ? "Plays on Spotify" : "No song yet"));
+    p.disabled = !on && !s.source; p.onclick = async () => { await act("/app/song", { do: on ? "stop" : "play", id: s.id }); setTimeout(songs, on ? 500 : 150); }; f.onclick = () => up.click(); up.onchange = () => up.files[0] && send(s, up.files[0], f); e.onclick = () => songEdit(s, d);
+    c.ondragover = v => { v.preventDefault(); c.style.borderColor = "var(--cy)"; }; c.ondragleave = () => c.style.borderColor = ""; c.ondrop = v => { v.preventDefault(); c.style.borderColor = ""; if (v.dataTransfer.files[0]) send(s, v.dataTransfer.files[0], f); }; b.append(p, f, e, up); c.append(b); return c;
+  }));
+}
+async function send(s, file, btn) {
+  if (file.size > 80 * 1024 * 1024) return toast({ title: "That file is too big. 80 MB is the maximum." }); btn.disabled = true; btn.textContent = "Adding";
+  try { const r = await (await fetch(`/app/song-file?id=${encodeURIComponent(s.id)}&name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file })).json(); if (r.error) throw new Error(r.error); toast({ title: r.warn || `${s.title} has its song.` }, 5000); } catch (e) { fail(e); } songs();
+}
+function songEdit(s, d) {
+  const E = $("sge"); E.hidden = false; E.style.cssText = "border:1px solid var(--line);padding:16px;margin-bottom:16px"; E.replaceChildren(el("h2", s ? "Edit " + s.title : "New scene")); const g = el("div"); g.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 16px"; E.append(g);
+  const F = (n, v, ph) => { const i = el("input", null, "in"); i.value = v || ""; i.placeholder = ph || ""; g.append(line(n, i)); return i; }, ti = F("Name", s?.title, "Boss fight"), so = F("Song", s?.song, "Title"), ar = F("Artist", s?.artist, "Band or singer"), mo = F("Movie", s?.movie, "Optional"), st = F("Start at", stamp(s?.start || 0), "0:57");
+  let len = s?.length ?? 45, when = s?.when || "voice"; const L = [[20, "20 seconds"], [45, "45 seconds"], [90, "1.5 minutes"], [0, "The whole song"]]; if (!L.some(x => x[0] === len)) L.push([len, len + " seconds"]); g.append(line("Play for", sel(L, len, v => len = +v)), line("Starts by itself when", sel(WHEN, when, v => when = v)));
+  const sa = el("textarea", null, "in"); sa.rows = 3; sa.value = (s?.say || []).join("\n"); sa.placeholder = "boss fight"; E.append(line("What you say, one phrase per line", sa)); let dec = !!s?.december; E.append(sw("Only in December", dec, v => (dec = v, true)));
+  const B = el("div", null, "btns"), S = (n, c, fn) => { const b = el("button", n, "bt " + c); b.onclick = () => fn(b); B.append(b); }, close = () => { E.hidden = true; songs(); };
+  S("Save", "go", async () => { const t = toSec(st.value || "0"); if (isNaN(t)) return toast({ title: "Write the start time like 0:57." }); if (await act("/app/song", { do: "save", id: s?.id, title: ti.value, song: so.value, artist: ar.value, movie: mo.value, start: t, length: len, when, december: dec, say: sa.value.split("\n") })) { toast({ title: "Saved. Works right away." }, 3000); close(); } }); S("Cancel", "", close);
+  if (s?.file) S("Remove my file", "", async () => { if (await act("/app/song", { do: "remove_file", id: s.id })) close(); }); if (s) S(s.own ? "Delete" : "Reset", "bad", async b => { if (!b.textContent.startsWith("Click")) return b.textContent = "Click again, this also removes your file"; if (await act("/app/song", { do: "delete", id: s.id })) close(); });
+  E.append(B); E.scrollIntoView({ behavior: "smooth", block: "nearest" }); ti.focus();
+}
+$("sgn").onclick = () => songEdit(null); $("sgv").onchange = () => act("/app/settings", { song_volume: +$("sgv").value }); $("sngx").onclick = () => act("/app/song", { do: "stop" }); { const e = ENTER.media; ENTER.media = () => { e(); songs(); }; }
 
 /* ---------- protocols */
 let cues = [], apps = []; const COL = ["red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink", "white"], NL = { paars: "purple", oranje: "orange", rood: "red", groen: "green", blauw: "blue", geel: "yellow", roze: "pink", wit: "white", cyaan: "cyan" };

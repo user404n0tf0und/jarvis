@@ -78,6 +78,9 @@ def start(title: str, folder=None):
     _stop.clear()
     emit("mission", title=title)
     agent("main", "ORCHESTRATOR", "plans the mission and splits the work")
+    import songs
+    songs.fire("retest" if title.startswith("RETEST") else "build")
+
 
 
 def agent(aid: str, name: str, role: str = "", parent: str = "main"):
@@ -127,6 +130,9 @@ def finish(ok: bool, summary: str = "", **stats):
         _mission["state"] = "done" if ok else "failed"
     emit("finish", ok=ok, summary=summary[:300], **stats)
     save_log()
+    if ok:
+        import songs
+        songs.fire("done")
     try:
         import appapi
         appapi.build_finished(ok, _mission.get("title", ""), summary)

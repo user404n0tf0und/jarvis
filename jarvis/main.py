@@ -476,10 +476,18 @@ class Assistant:
             appapi.push("boot")     # the app powers up its reactor along with the startup sound
         except Exception:
             pass
+        song = False
+        try:
+            import songs
+            song = songs.fire("clap")       # your own song for this moment, instead of the start sound
+        except Exception as e:
+            print("[home] song:", e)
         try:
             import soundfile as sf
             snd = BASE / hc.get("sound", "sounds/startup.wav")
-            if snd.exists():
+            if song:
+                ev.wait(6)                  # let it land before he talks over it
+            elif snd.exists():
                 data, sr = sf.read(str(snd), dtype="float32")
                 if data.ndim > 1:
                     data = data.mean(axis=1)
@@ -850,7 +858,11 @@ class Control(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0]
-        if not self._own() or not (self.headers.get("Content-Type") or "").startswith("application/json"):
+        kind = self.headers.get("Content-Type") or ""
+        if self._own() and p == "/app/song-file" and kind == "application/octet-stream":
+            import appapi
+            return appapi.song_file(self)
+        if not self._own() or not kind.startswith("application/json"):
             return self._json({"error": "not allowed"}, 403)
         if p.startswith("/app/"):
             import appapi

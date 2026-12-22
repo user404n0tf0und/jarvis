@@ -35,3 +35,14 @@ Projects go to `Documents\JarvisProjects`.
 
 ## Keys in the app
 **/** types a command, **Ctrl+1 to 9** switches screens, **F11** is full screen, **Esc** closes things on the globe.
+
+## Scene songs
+
+Nine moments, each with a song from the Iron Man movies: workshop, lab boot, side project, testing a build, launch, boss fight, PvP, warm-up and task done.
+
+JARVIS comes without the music, because you can't just give away other people's songs. On the **Media** screen, click **Add song** at a scene and pick your own copy (MP3, M4A, FLAC, OGG or WAV), or drag the file onto it. It stays on your PC. No file, but Spotify Premium linked? Then the scene plays there, from the same second.
+
+- "Boss fight", "Workshop mode", "Go live", "Mission accomplished", or "Play the boss fight song"
+- "Stop the music"
+
+With **Edit** you change the song, the second it starts, how long it plays, what you say, and when it starts by itself: a double clap, a build that starts or is finished, or game mode. Between your quiet hours only the double clap still makes noise. **New scene** adds your own.
