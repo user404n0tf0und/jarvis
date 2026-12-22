@@ -10,15 +10,19 @@ function Run([string]$file, [string]$arguments) { $p = Start-Process $file -Argu
 function Up([string]$u) { try { return (Invoke-WebRequest -UseBasicParsing $u -TimeoutSec 5).StatusCode -eq 200 } catch { return $false } }
 $bad = 0
 
+# This machine comes with Python 3.11. Hide it, so the installer has to fetch Python itself, like on a normal PC.
+foreach ($r in 'HKCU:\Software\Python\PythonCore\3.11', 'HKLM:\Software\Python\PythonCore\3.11') { if (Test-Path $r) { "hiding $r"; Remove-Item $r -Recurse -Force } }
+
 '== first install'
 $code = Run $Exe '/S /CITY=Utrecht'
-if (Test-Path $log) { Get-Content $log | Select-Object -Last 45 }
+if (Test-Path $log) { Get-Content $log | Where-Object { $_ -notmatch '^    ' } | Select-Object -Last 45 }
 Check "installer ends without an error (code $code)" ($code -eq 0)
 Check 'Python environment' (Test-Path "$dir\venv\Scripts\pythonw.exe")
 Check 'voice' (Test-Path "$dir\models\kokoro-v1.0.int8.onnx")
 Check 'wake word' (@(Get-ChildItem "$dir\venv\Lib\site-packages\openwakeword\resources\models\hey_jarvis*" -ErrorAction SilentlyContinue).Count -gt 0)
 Check 'shortcut' (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'JARVIS.lnk'))
-Check 'city is remembered' ((Get-Content "$dir\app.json" -Raw) -match 'Utrecht')
+Check 'city is remembered' ((Test-Path "$dir\app.json") -and (Get-Content "$dir\app.json" -Raw) -match 'Utrecht')
+Check 'Python was installed by the setup' ((Get-Content "$dir\venv\pyvenv.cfg" -Raw) -match 'Programs.Python.Python311')
 Check 'nobody else''s keys' (-not (Test-Path "$dir\keys.json"))
 
 $skin = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Rainmeter\Skins\NOTFOUND'

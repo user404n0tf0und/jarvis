@@ -10,6 +10,9 @@ param(
   [switch]$SkinsOnly
 )
 $ErrorActionPreference = 'Stop'
+# Started from PowerShell 7, this one would inherit its module folder and miss Get-FileHash.
+$env:PSModulePath = [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine')
+if ($PSVersionTable.PSVersion.Major -le 5) { Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility", "$PSHOME\Modules\Microsoft.PowerShell.Security" }
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $Tmp = Join-Path ([IO.Path]::GetTempPath()) 'jarvis-setup'
