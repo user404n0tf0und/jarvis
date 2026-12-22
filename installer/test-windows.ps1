@@ -112,6 +112,8 @@ $r = try { Post '/app/update' @{ do = 'install' } } catch { "$_" }; "answer: $r"
 for ($i = 0; $i -lt 90 -and -not ((Get-Content "$dir\.jarvis-install" -Raw) -eq $ver -and (Get-Content $log | Select-Object -Last 3) -match 'Done\.' -and (Up 'http://127.0.0.1:8766/ping')); $i++) { Start-Sleep 3 }
 Check 'update installed itself' ((Get-Content "$dir\.jarvis-install" -Raw) -eq $ver -and -not (Select-String '# old file' "$dir\jarvis\updates.py" -Quiet))
 Check 'JARVIS came back by himself' (Up 'http://127.0.0.1:8766/ping')
+$t0 = Get-Date; while ((Get-Process 'JARVIS-Setup*' -ErrorAction SilentlyContinue) -and ((Get-Date) - $t0).TotalSeconds -lt 30) { Start-Sleep 1 }
+"update window closed after $([int]((Get-Date) - $t0).TotalSeconds) s"
 Check 'the update window closed' (-not (Get-Process 'JARVIS-Setup*' -ErrorAction SilentlyContinue))
 function AppWindow { return [bool](Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS') }
 $t0 = Get-Date; while (-not (AppWindow) -and ((Get-Date) - $t0).TotalSeconds -lt 40) { Start-Sleep 1 }
