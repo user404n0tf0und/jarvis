@@ -1,5 +1,11 @@
 # What is new
 
+## 1.3.0, 2026-12-22
+
+- Fixed: about 300 webcams were pinned on the middle of their town. Jarvis now looks up the real spot when you come near, and says so when it is unknown.
+- Click a plane to see its route: where it came from, the way ahead, both airports and the landing time.
+- New: cockpit view. Follow a real flight live, let Jarvis fly the rest of the route and land, or fly it yourself.
+
 ## 1.2.1, 2026-12-22
 
 - Fixed: on a PC without Python, the installer or a project build could stop because Python was missing. JARVIS now brings his own Python.

@@ -4,7 +4,7 @@ Plan about 20 minutes, most of it waiting.
 
 ## 1. Run the installer
 
-1. Open **[JARVIS-Setup-1.2.1.exe](../download/JARVIS-Setup-1.2.1.exe)** and click the download button (the arrow, top right).
+1. Open **[JARVIS-Setup-1.3.0.exe](../download/JARVIS-Setup-1.3.0.exe)** and click the download button (the arrow, top right).
 2. Double-click it. On the blue "Windows protected your PC" screen, click **More info**, then **Run anyway**. Windows shows this for every program without a paid certificate.
 3. Choose the parts:
    - **JARVIS**: always installed.

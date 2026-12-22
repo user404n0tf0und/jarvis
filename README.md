@@ -6,7 +6,7 @@ A voice assistant for Windows with its own app: talk to it, fly around a live gl
 
 ## Install
 
-1. Open **[JARVIS-Setup-1.2.1.exe](download/JARVIS-Setup-1.2.1.exe)** and click the download button (the arrow, top right).
+1. Open **[JARVIS-Setup-1.3.0.exe](download/JARVIS-Setup-1.3.0.exe)** and click the download button (the arrow, top right).
 2. Run it. Windows shows a blue "Windows protected your PC" screen, because the installer has no paid certificate. Click **More info**, then **Run anyway**.
 3. Pick what you want, fill in your city, and wait 5 to 15 minutes.
 4. Get one free key at [console.groq.com/keys](https://console.groq.com/keys). JARVIS asks for it in his first steps.
