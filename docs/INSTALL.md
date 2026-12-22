@@ -4,7 +4,7 @@ Plan about 20 minutes, most of it waiting.
 
 ## 1. Run the installer
 
-1. Download **JARVIS-Setup-1.0.0.exe** from the [Releases page](../../../releases/latest).
+1. Open **[JARVIS-Setup-1.0.0.exe](../download/JARVIS-Setup-1.0.0.exe)** and click the download button (the arrow, top right).
 2. Double-click it. On the blue "Windows protected your PC" screen, click **More info**, then **Run anyway**. Windows shows this for every program without a paid certificate.
 3. Choose the parts:
    - **JARVIS**: always installed.
@@ -42,7 +42,7 @@ The first start takes longer, because he downloads his backup speech recognition
 
 If you chose it, the widgets appear by themselves.
 
-- **Move widgets:** right-click a widget, NOTFOUND instellingen (settings), turn the lock off, drag.
+- **Move widgets:** right-click a widget, **NOTFOUND instellingen** (settings), turn the lock off, drag.
 - **Dock:** filled with programs from your Start menu. To change one, replace the shortcut in `Documents\Rainmeter\Skins\NOTFOUND\@Resources\Dock2\01` to `12`, and its line in `Dock\Dock.ini`.
 - **Live wallpapers (optional):** install [Lively Wallpaper](https://www.rocksdanister.com/lively/), then run Repair.bat and press Y for the widgets.
 - **Game mode:** all widgets hide when a game from the list starts. Add yours in `@Resources\Settings.inc`, at `GameProc1` to `GameProc4`.

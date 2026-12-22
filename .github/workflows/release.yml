@@ -1,5 +1,6 @@
 # Builds the installer, tries it on a clean Windows PC, and publishes it when everything works.
-# Runs for a version tag (v1.0.0) or by hand on the Actions page (test only).
+# By hand on the Actions page: tests the installer that is in download/.
+# For a version tag (v1.0.1): builds a new one, tests it, and puts it under Releases.
 name: Installer
 on:
   push:
@@ -13,10 +14,20 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Take the installer from download/
+        if: github.ref_type != 'tag'
         shell: pwsh
         run: |
-          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.1' }
+          $f = Get-ChildItem download\JARVIS-Setup-*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
+          if ((Get-FileHash $f).Hash -ne (Get-Content "$f.sha256").Split(' ')[0]) { throw 'The SHA-256 does not match.' }
+          "Testing $($f.Name) $((Get-FileHash $f).Hash.ToLower())"
+          "VERSION=$($f.BaseName -replace 'JARVIS-Setup-')" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force dist | Out-Null; Copy-Item $f dist
+      - name: Build
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: |
+          $v = $env:GITHUB_REF_NAME.TrimStart('v')
           "VERSION=$v" >> $env:GITHUB_ENV
           if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           New-Item -ItemType Directory -Force dist | Out-Null
@@ -43,6 +54,7 @@ jobs:
           SHA-256: ``$sha``
           "@ | Set-Content notes.md
           gh release create $env:GITHUB_REF_NAME "dist\JARVIS-Setup-$env:VERSION.exe" "dist\JARVIS-Setup-$env:VERSION.exe.sha256" --title "JARVIS $env:VERSION" --notes-file notes.md
+          if ($LASTEXITCODE) { gh release upload $env:GITHUB_REF_NAME "dist\JARVIS-Setup-$env:VERSION.exe" "dist\JARVIS-Setup-$env:VERSION.exe.sha256" --clobber }
       - name: Leave the reason with the commit
         if: failure()
         shell: pwsh
