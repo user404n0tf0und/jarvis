@@ -1,5 +1,11 @@
 # What is new
 
+## 1.2.1, 2026-12-22
+
+- Fixed: on a PC without Python, the installer or a project build could stop because Python was missing. JARVIS now brings his own Python.
+- Fixed: with an old Visual C++ on the PC, parts of JARVIS did not load. The installer now updates it.
+- If something does not load, the installer now says which part and why.
+
 ## 1.2.0, 2026-12-22
 
 - Scene songs: nine moments from the Iron Man movies, each with its own song, on the Media screen. Add your own copy of the song, or let it play on Spotify Premium.
