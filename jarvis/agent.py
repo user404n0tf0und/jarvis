@@ -112,13 +112,19 @@ TOOLS = [
         "name": "world",
         "description": "The holographic world globe. do: open, close, reset, goto (fly to place), camera (public camera closest "
                        "to place), cam_next, cam_close, radio (live radio from place), radio_next, radio_stop, attacks (DDoS / cyber "
-                       "attack map), layer (show or hide a layer, optionally near place), track (follow a flight number). "
+                       "attack map), layer (show or hide a layer, optionally near place), track (follow a flight number), wiki (look q up on Wikipedia, "
+                       "with picture; good for who/what is questions), launch (next rocket launch), directions (route from frm to to), report (file on "
+                       "a place or country), link (is link q safe; empty q = the copied one), tool (open a panel). "
                        "place = city, country or landmark in English.",
         "parameters": {"type": "object", "properties": {
             "do": {"type": "string", "enum": ["open", "close", "reset", "goto", "camera", "cam_next", "cam_close", "radio",
-                                              "radio_next", "radio_stop", "attacks", "layer", "track", "cockpit"]},
+                                              "radio_next", "radio_stop", "attacks", "layer", "track", "cockpit", "wiki", "launch", "directions", "report", "link", "tool"]},
+            "q": {"type": "string"}, "frm": {"type": "string"}, "to": {"type": "string"},
+            "tool": {"type": "string", "enum": ["news", "launches", "markets", "space", "network", "link", "measure"]},
             "place": {"type": "string"}, "flight": {"type": "string"},
-            "layer": {"type": "string", "enum": ["flights", "ships", "cams", "radio", "quakes", "attacks", "iss", "cables", "night"]},
+            "layer": {"type": "string", "enum": ["flights", "ships", "cams", "radio", "quakes", "attacks", "iss", "cables", "night", "mil", "ports", "transit", "tv", "rain", "clouds",
+                                                 "wind", "today", "airq", "fires", "storms", "sats", "satmil", "satnav", "satcom", "satobs", "satsci", "launches",
+                                                 "alerts", "events", "zones", "front", "risk", "malware", "botnets", "outages", "nuclear", "terrain", "bld"]},
             "on": {"type": "boolean"}}, "required": ["do"]}}},
     {"type": "function", "function": {
         "name": "build_code",

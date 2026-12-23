@@ -1,0 +1,2 @@
+export class NextResponse extends Response { static json(o, i = {}) { const h = new Headers(i.headers); if (!h.has("content-type")) h.set("content-type", "application/json"); return new NextResponse(JSON.stringify(o), { ...i, headers: h }); } static redirect(u, s = 307) { return new NextResponse(null, { status: s, headers: { location: String(u) } }); } }
+export class NextRequest extends Request { get nextUrl() { return new URL(this.url); } }

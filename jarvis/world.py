@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
+import more
 import radio as air
 from rapidfuzz import fuzz, process
 
@@ -244,7 +245,7 @@ def spoken_dist(km):
 
 
 # ------------------------------------------------------------------ cameras
-_cams, _cams_at, _cam_sources = {}, 0.0, {}
+_cams, _cams_at, _cam_sources, _base_cams = {}, 0.0, {}, {}
 _cam_lock = threading.Lock()
 
 
@@ -466,9 +467,18 @@ def _set_cams(got):
     got = {**got, "osiris": json.loads((UI / "data" / "cams.json").read_text(encoding="utf-8"))}
     _mark_vague(got["osiris"])
     _cam_sources.update({k: len(v) for k, v in got.items()})
-    new = {c["id"]: c for rows in got.values() for c in rows}
+    global _base_cams
+    _base_cams = {c["id"]: c for rows in got.values() for c in rows}
+    remix_cams()
+
+
+def remix_cams():
+    """Our own lists first, then the cameras the page collected."""
     global _cams
-    _cams = new
+    if _base_cams:
+        extra = more.extra_cams(_base_cams)
+        _cam_sources["more"] = len(extra)
+        _cams = {**_base_cams, **extra}
 
 
 def cams():
@@ -577,7 +587,7 @@ def ready(c):
             v = _youtube_id(c["page"])
             c["kind"], c["url"] = ("youtube", v) if v else ("link", c["page"])
         elif c.get("still"):
-            c["age"] = _age_min(c["still"])
+            c["age"] = more.alive(c["still"]) if c["id"].startswith("os-") else _age_min(c["still"])
             if c["age"] is not None and c["age"] > 90:
                 return None
     except Exception as e:
@@ -953,6 +963,24 @@ LAYERS = {
     "cams": r"(?:all )?(?:the )?(?:cameras|webcams)", "quakes": r"earthquakes?|quakes?|aardbevingen",
     "cables": r"(?:internet|undersea|submarine|sea) cables?|internetkabels|zeekabels", "iss": r"iss|space station",
     "radio": r"radio stations|radiostations", "night": r"day and night|night side|daylight",
+    "mil": r"(?:military|army|air force) (?:planes?|aircraft|flights?|jets?)|militaire vliegtuigen", "ports": r"(?:sea ?)?ports|harbou?rs|choke ?points|havens",
+    "transit": r"(?:public )?transport|public transit|buses|trams|trains|buses and trains|openbaar vervoer|bussen|treinen", "tv": r"(?:live )?(?:news channels?|tv(?: channels?)?|television)",
+    "rain": r"rain(?: radar| map)?|precipitation|weather radar|buienradar|regen(?:radar)?", "clouds": r"clouds?(?: cover)?|wolken", "wind": r"winds?(?: map| speeds?)?|wind",
+    "today": r"satellite (?:photo|picture|image)s?(?: of today)?|today from space", "airq": r"air (?:quality|pollution)|smog|luchtkwaliteit",
+    "fires": r"(?:wild|forest|active )?fires?|bosbranden", "storms": r"disasters?|natural disasters|severe weather|storms?|hurricanes?|volcanoes|rampen",
+    "sats": r"(?:all )?satellites?|satellieten", "satmil": r"(?:military|spy) satellites?|spionagesatellieten", "satnav": r"(?:gps|navigation) satellites?", "satcom": r"star ?links?(?: satellites?)?|communication satellites?",
+    "satobs": r"earth observation satellites?|weather satellites?", "satsci": r"space stations|space telescopes?", "launches": r"rocket launches|launch ?pads?|raketlanceringen",
+    "alerts": r"news(?: pins)?(?: on the (?:map|globe))|news pins", "events": r"world events|protests|events", "zones": r"(?:conflict|war) ?zones?|conflicts|wars|oorlogen|conflictgebieden",
+    "front": r"front ?lines?(?: (?:in|of) ukraine)?|ukraine front ?lines?", "risk": r"country risks?|risk (?:map|scores?)", "malware": r"malware(?: servers?)?", "botnets": r"botnets?(?: servers?)?", "outages": r"internet outages?|outages|internetstoringen",
+    "nuclear": r"nuclear (?:plants?|power plants?|facilities|reactors?)|kerncentrales?", "terrain": r"(?:3d |three d )?(?:terrain|mountains)", "bld": r"(?:3d |three d )?buildings",
+}
+LAYER_NAMES = {"mil": "Military flights", "ports": "Ports and chokepoints", "transit": "Buses, trams and trains", "tv": "News channels", "rain": "Rain radar", "clouds": "Clouds", "wind": "Wind", "today": "Today from space",
+               "airq": "Air quality", "fires": "Fires", "storms": "Disasters", "sats": "Satellites", "satmil": "Military satellites", "satnav": "Navigation satellites", "satcom": "Starlink and friends", "satobs": "Earth observation satellites",
+               "satsci": "Stations and telescopes", "launches": "Rocket launches", "alerts": "News pins", "events": "World events", "zones": "Conflict zones", "front": "Front lines", "risk": "Country risk", "malware": "Malware servers",
+               "botnets": "Botnet servers", "outages": "Internet outages", "nuclear": "Nuclear plants", "terrain": "3D terrain", "bld": "3D buildings"}
+TOOLS = {
+    "markets": r"(?:stock|crypto|financial) (?:markets?|prices?)|markets", "space": r"space weather|solar (?:storms?|flares?|activity)", "network": r"network tools?|ip lookup|domain lookup",
+    "link": r"link (?:checker|scanner)", "news": r"(?:world |breaking |latest )?news feed|breaking news", "launches": r"(?:rocket )?launch (?:list|calendar|schedule)", "measure": r"(?:measure|ruler|measuring)(?: tool)?",
 }
 SHOW = r"(?:show|open|display|enable|turn on|put up|bring up|laat|toon|zet)(?: me)?"
 HIDE = r"(?:hide|close|disable|turn off|remove|verberg|sluit)"
@@ -1000,6 +1028,9 @@ def parse(t: str):
         place = re.sub(onmap + "$", "", m.group(1)).strip()
         if place and not re.fullmatch(r"(?:all|live|my|mijn|traffic|discord|obs|web|phone|pi|front|door|closest|nearest)(?: the)?", place):
             return a("camera", place=place)
+    x = _parse_more(t, a, onmap)
+    if x:
+        return x
     # layers, with or without a place
     for k, rx in LAYERS.items():
         if re.fullmatch(rf"{HIDE} {ART}(?:{rx}){onmap}", t):
@@ -1026,6 +1057,35 @@ def parse(t: str):
         return a("goto", place=m.group(1))
     if alive() and re.fullmatch(r"(?:zoom (?:all the way )?out|zoom uit|reset (?:the )?(?:view|globe|map)|back to (?:the )?(?:globe|world|space))", t):
         return a("reset")
+    return None
+
+
+def _parse_more(t, a, onmap):
+    """Wikipedia, rockets, routes, the link checker and the tool panels."""
+    m = re.fullmatch(r"(?:look up|search|find|zoek|open)?\s*(?:for )?(.+?) (?:on|in|op) (?:the )?wikipedia(?: for me)?", t) or \
+        re.fullmatch(r"(?:search |ask |open |check |zoek op )?wikipedia (?:for |about |on |over |naar )?(.+)", t) or \
+        re.fullmatch(r"what does wikipedia (?:say|know) about (.+)", t)
+    if m:
+        return a("wiki", q=re.sub(r"^(?:for|about|the article (?:on|about)) ", "", m.group(1)))
+    if re.fullmatch(r"(?:is|are) (?:this|that|the) (?:link|url|website|site)(?: i copied)? (?:safe|ok|okay|legit|a virus)|(?:check|scan) (?:this|that|the|my) (?:link|url|website)(?: i copied)?(?: for (?:viruses|me))?|"
+                    r"(?:check|scan) (?:the )?(?:link|url) (?:on|in|from) my clipboard", t):
+        return a("link")
+    if re.fullmatch(r"(?:when is |when's |whens |what is |what's |whats |show me |show )?(?:the )?(?:next|upcoming) (?:rocket|space|spacex) ?launch(?:es)?", t):
+        return a("launch")
+    m = re.fullmatch(r"(?:(?:show|give|get|plan)(?: me)? )?(?:the |a )?(?:directions|route|way|drive) from (.+?) to (.+?)(?: by (car|bike|foot)| on (foot))?", t) or \
+        re.fullmatch(r"how (?:long is the drive|far is it|do i (?:get|drive)) from (.+?) to (.+?)(?: by (car|bike|foot)| on (foot))?", t)
+    if m:
+        return a("directions", frm=m.group(1), to=m.group(2), how=m.group(3) or m.group(4) or "car")
+    m = re.fullmatch(rf"(?:what do you know about|tell me about|scan) (?:this|that) (?:place|area|country|region)|(?:{SHOW} )?(?:the )?(?:country|place) (?:report|file|dossier)(?: (?:on|of|for|about) (.+))?", t)
+    if m:
+        return a("report", place=m.group(1) or "")
+    for k, rx in TOOLS.items():
+        if re.fullmatch(rf"{SHOW} {ART}(?:{rx}){onmap}", t) or t == "space weather" and k == "space" or alive() and re.fullmatch(rx, t):
+            return a("tool", tool=k)
+    if alive():
+        m = re.fullmatch(r"(?:(?:turn on|switch to|enable|activate|show) )?(?:the )?(night vision|thermal|infrared|black and white|normal)(?: view| vision| mode)?", t)
+        if m:
+            return a("look", look={"night vision": "night", "infrared": "thermal", "black and white": "mono"}.get(m.group(1), m.group(1)))
     return None
 
 
@@ -1105,6 +1165,8 @@ def run(a: dict, ctx=None):
         if not g:
             return f"I couldn't find {place} on the map."
 
+    if do in ("wiki", "link", "launch", "directions", "report", "tool", "look"):
+        return _run_more(do, a, g)
     if do == "goto":
         if not g:
             return "Where to?"
@@ -1162,7 +1224,7 @@ def run(a: dict, ctx=None):
         if on:
             open_window()
         nm = {"flights": "Air traffic", "ships": "Shipping", "cams": "Cameras", "quakes": "Earthquakes",
-              "cables": "Undersea cables", "radio": "Radio stations", "night": "Day and night", "attacks": "Attack map"}.get(k, k)
+              "cables": "Undersea cables", "radio": "Radio stations", "night": "Day and night", "attacks": "Attack map", **LAYER_NAMES}.get(k, k)
         extra = " I can only see ships in the Baltic Sea." if k == "ships" and on else ""
         return f"{nm} {'on screen' if on else 'hidden'}{', near ' + g['name'] if g else ''}.{extra}"
     if do in ("track", "cockpit"):
@@ -1181,6 +1243,55 @@ def run(a: dict, ctx=None):
             return f"Taking you to the cockpit of {cs}."
         return f"Got {cs}" + (f", at {alt} feet." if isinstance(alt, (int, float)) else ", on the ground.")
     return "I don't know that one for the world view."
+
+
+def _run_more(do, a, g):
+    if do == "wiki":
+        try:
+            w = more.wiki(a.get("q") or a.get("place") or "")
+        except Exception as e:
+            print("[world] wikipedia:", e)
+            return "Wikipedia isn't answering right now."
+        if not w:
+            return "Wikipedia has nothing on that."
+        _show("card", card=w)
+        return more.short(w["text"])
+    if do == "link":
+        try:
+            r = more.check_link(a.get("q") or more.clipboard())
+        except Exception as e:
+            print("[world] link:", e)
+            return "I couldn't read your clipboard."
+        if r.get("error"):
+            return "Copy a link first, then ask me again."
+        _show("tool", tool="link", result=r)
+        return r["say"]
+    if do == "launch":
+        L = cached("launches", 300, more.launches)["items"]
+        if not L:
+            return "The launch calendar isn't answering right now."
+        x = L[0]
+        push("layer", layer="launches", on=True)
+        _show("tool", tool="launches", place=_hit(x["rocket"] or x["name"], x["lat"], x["lon"], x["place"], 11))
+        left = x["t"] - time.time()
+        when = "right about now" if left < 60 else f"in {left / 60:.0f} minutes" if left < 5400 else f"in {left / 3600:.0f} hours" if left < 48 * 3600 else time.strftime("on %A %d %B", time.localtime(x["t"]))
+        return f"Next up is {x['name'].replace('|', 'with')}, {when}, from {x['place'].split(',')[0]}."
+    if do == "directions":
+        A, B = geocode(a.get("frm", "")), geocode(a.get("to", ""))
+        if not A or not B:
+            return f"I couldn't find {a.get('frm') if not A else a.get('to')} on the map."
+        _show("directions", a=A, b=B, how=a.get("how", "car"))
+        return f"Plotting the route from {A['name']} to {B['name']}."
+    if do == "report":
+        if not g and not alive():
+            return "Which place?"
+        _show("report", place=g)
+        return f"Pulling the file on {g['name']}." if g else "Looking up what's below us."
+    if do == "look":
+        push("look", look=a.get("look", "normal"))
+        return "Done."
+    _show("tool", tool=a.get("tool", "news"))
+    return "On screen."
 
 
 # ------------------------------------------------------------------ web server part (called from main.Control)
@@ -1279,4 +1390,4 @@ def serve(h, p: str, assistant, last: dict):
         return h._json(cached(f"wx:{la}:{lo}", 900, lambda: http.get("https://api.open-meteo.com/v1/forecast", params={
             "latitude": la, "longitude": lo, "current": "temperature_2m,wind_speed_10m,weather_code,is_day",
             "timezone": "auto"}).json()))
-    return h._json({"error": "unknown"}, 404)
+    return more.get(h, act, q)

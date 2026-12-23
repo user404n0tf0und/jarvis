@@ -867,6 +867,12 @@ class Control(BaseHTTPRequestHandler):
         if p.startswith("/app/"):
             import appapi
             return appapi.post(self, p)
+        if p.startswith("/world/"):
+            import more
+            try:
+                return more.post(self, p)
+            except (ValueError, TypeError, KeyError) as e:
+                return self._json({"error": str(e)[:100]}, 400)
         return self._json({"error": "unknown"}, 404)
 
     def do_GET(self):

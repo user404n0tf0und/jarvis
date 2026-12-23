@@ -10,5 +10,12 @@ JARVIS World uses:
 - Earthquakes: USGS. ISS: wheretheiss.at. Weather: Open-Meteo. Radio: Radio Browser
 - Cockpit view: height map from Mapzen Terrain Tiles on AWS Open Data (see github.com/tilezen/joerd for its sources),
   city lights at night from NASA GIBS (VIIRS 2012)
+- lib/osiris-*.js is the data code of OSIRIS with satellite.js, rss-parser, buffer, fflate and @noble/hashes (all MIT)
+- Rain: RainViewer. Clouds: NOAA/NESDIS GMGSI. Wind: NOAA GFS. Air quality: Open-Meteo, Copernicus CAMS. Photo of today: NASA GIBS
+- Fires: NASA FIRMS. Disasters: GDACS, NASA EONET, US National Weather Service. Satellites: CelesTrak, SatNOGS. Launches: Launch Library 2 (The Space Devs)
+- Events: GDELT. News: the outlets and channels named with each item. Front lines: DeepStateMap. Outages: IODA, Georgia Tech
+- Malware and botnets: abuse.ch and TweetFeed. Transport: the operators' open feeds, named with each vehicle. Routes: Valhalla and OSRM on OpenStreetMap
+- Wikipedia (CC BY-SA 4.0). Space weather: NOAA SWPC. Satellite photos: Copernicus Sentinel through Element 84. Link checker: VirusTotal, urlscan.io, RDAP
+- Conflict zones, country risk, ports and nuclear plants: lists made by OSIRIS
 - Attack map: Kaspersky Cybermap widget, Cloudflare Radar (CC BY-NC 4.0)
 The interface and drawings are original work. No film footage, logos or audio.

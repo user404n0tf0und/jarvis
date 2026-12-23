@@ -13,8 +13,9 @@ Add or change keys with **Keys.bat**, or in the app: Settings, Change keys. They
 | NVIDIA | backup brain | see their site | [build.nvidia.com](https://build.nvidia.com) |
 | Spotify | play and control music | needs Premium | [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) |
 | Cloudflare Radar | DDoS lines on the globe | free account | [dash.cloudflare.com/profile/api-tokens](https://dash.cloudflare.com/profile/api-tokens) |
+| VirusTotal | the link checker asks 90 virus scanners | free account | [virustotal.com/gui/my-apikey](https://www.virustotal.com/gui/my-apikey) |
 
-The globe itself, cameras, planes, earthquakes, radio and weather need no key.
+The globe itself, all its layers, Wikipedia, cameras, planes, earthquakes, radio and weather need no key.
 
 ## Groq (needed)
 

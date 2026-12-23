@@ -2,7 +2,7 @@
 
 Included in this repository:
 
-- **OSIRIS** by simplifaisoul, MIT: webcam list, place names file, cable file (`jarvis/ui/world/LICENSE-osiris.txt`)
+- **OSIRIS** by simplifaisoul, MIT: webcam list, place names file, cable file, and the code that collects the data for most layers and draws wind and clouds (`jarvis/ui/world/lib/osiris-*`, how it is made: `tools/osiris`). It contains satellite.js, rss-parser, buffer, fflate and @noble/hashes, all MIT (`jarvis/ui/world/LICENSE-osiris.txt`)
 - **MapLibre GL JS**, BSD-3-Clause, and **hls.js**, Apache-2.0 (licences in `jarvis/ui/world/lib`)
 - **Pixel Agents**, MIT: office art (`jarvis/ui/office/LICENSE-pixel-agents.txt`), with characters based on Metro City by JIK-A-4
 - **GeoNames** place data, CC BY 4.0. **TeleGeography** submarine cable data, CC BY-SA

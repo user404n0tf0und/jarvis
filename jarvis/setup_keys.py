@@ -15,6 +15,7 @@ KEYS = [
     ("nvidia", "NVIDIA", "https://build.nvidia.com", "optional. Backup brain", r"nvapi-.{20,}"),
     ("spotify_client_id", "Spotify Client ID", "https://developer.spotify.com/dashboard", "optional. Music control, needs Premium", r"[0-9a-fA-F]{32}"),
     ("cloudflare", "Cloudflare Radar", "https://dash.cloudflare.com/profile/api-tokens", "optional. DDoS lines on the globe", r".{30,}"),
+    ("virustotal", "VirusTotal", "https://www.virustotal.com/gui/my-apikey", "optional, free. Checks links for viruses", r"[0-9a-fA-F]{64}"),
 ]
 print()
 for key, name, where, what, rx in KEYS:

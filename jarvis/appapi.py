@@ -23,7 +23,7 @@ HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "quiet_from": 23, "quiet_to": 8,
-            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "song_volume": 0.7, "quake_min": 6.0}
+            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -373,6 +373,7 @@ def _watch():
         try:
             _check_game()
             c, now = conf(), time.time()
+            world.more.watch(c, alert)
             if c["alert_quakes"] and now >= quake_next:
                 quake_next = now + 300
                 for lon, lat, mag, place, t in world.cached("quakes", 290, world.quakes).get("items") or []:
@@ -621,7 +622,7 @@ def spotify_do(d: dict):
 
 # ------------------------------------------------------------------ settings
 KEY_NAMES = {"groq": "Groq", "anthropic": "Claude API", "gemini": "Google Gemini", "openrouter": "OpenRouter", "nvidia": "NVIDIA",
-             "spotify_client_id": "Spotify", "cloudflare": "Cloudflare Radar (DDoS)"}
+             "spotify_client_id": "Spotify", "cloudflare": "Cloudflare Radar (DDoS)", "virustotal": "VirusTotal (link checker)"}
 BATS = {"keys": "Keys.bat", "lights": "Link-Lamps.bat", "discord": "Discord-Bot.bat", "claude": "Claude-Code.bat"}
 
 

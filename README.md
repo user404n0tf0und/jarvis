@@ -1,6 +1,6 @@
 # JARVIS
 
-A voice assistant for Windows with its own app: talk to it, fly around a live globe, watch public cameras, control your lamps and Spotify, give every moment its own movie song, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
+A voice assistant for Windows with its own app: talk to it, fly around a live globe with more than 40 layers, watch public cameras, control your lamps and Spotify, give every moment its own movie song, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
 
 ![Home screen](docs/img/home.jpg)
 

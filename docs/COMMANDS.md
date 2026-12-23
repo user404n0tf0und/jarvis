@@ -60,6 +60,37 @@ In the cockpit you see real satellite pictures and real mountains, with the ligh
 
 Not every flight has a known destination, private and military flights mostly don't.
 
+## More layers
+
+All layers sit in groups on the left of the globe. Click one, or say "Show the ..." and "Hide the ...". Add "near Athens" to fly there.
+
+| Group | Layers |
+|---|---|
+| Air and sea | air traffic, ships, military planes, ports |
+| Cameras and radio | cameras, radio stations, news channels |
+| Weather | rain radar (last 90 minutes, moving), clouds, wind (now and the next day), air quality, satellite photo of today |
+| Nature | earthquakes, fires, disasters |
+| Space | satellites, Starlink, military satellites, GPS satellites, the space station, rocket launches |
+| News and conflict | news pins, world events, conflict zones, front lines, country risk |
+| Cyber | DDoS traffic, malware servers, botnets, internet outages |
+| On the ground | buses, trams and trains (zoom in first), nuclear plants, undersea cables |
+| Map | night side, 3D mountains, 3D buildings |
+
+The cameras grow by themselves. While the camera layer is on, JARVIS collects the lists of road agencies around the world, starting with where you are looking. The first full round takes a while.
+
+## Tools on the globe
+
+- "Wikipedia black holes", "Look up the Eiffel Tower on Wikipedia"
+- "When is the next rocket launch?"
+- "Directions from Rotterdam to Amsterdam by bike"
+- "Country report on Japan", or right-click anywhere on the globe: country, leader, weather, latest satellite photos
+- Copy a link and ask "Is this link safe?" He looks it up without opening it.
+- "Show space weather", "Show markets", "Show breaking news"
+- "Night vision", "Thermal view", "Normal view"
+- The Tools tab also has a measuring tape and network lookups (website, IP address, CVE, MAC address).
+
+Conflict zones and country risk are lists written by the makers of OSIRIS, not live facts. World events and malware servers come from automatic feeds, and those get things wrong now and then.
+
 ## World radio
 
 - "Radio from Tokyo", "Next station", "Radio off", or click a purple dot on the globe.

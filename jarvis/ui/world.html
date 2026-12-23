@@ -45,7 +45,24 @@ h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--cy); }
 #say p:last-child { color: var(--ice); }
 #say p:empty { display: none; }
 
-#layers { left: 22px; bottom: 96px; width: 236px; display: grid; gap: 1px; padding: 12px 10px; }
+#layers { left: 22px; bottom: 96px; width: 252px; padding: 10px; display: flex; flex-direction: column; max-height: calc(100vh - 340px); }
+#tool:not([hidden]) ~ #info { right: calc(min(430px, 40vw) + 34px); } #card .x { float: right; }
+.app #layers { max-height: calc(100vh - 60px); }
+#tabs { display: flex; gap: 4px; padding: 0 14px 8px 4px; } #tabs button { flex: 1; padding: 6px 0; color: var(--dim); border-bottom: 1.5px solid var(--hair); } #tabs button[aria-selected=true] { color: var(--ice); border-color: var(--cy); }
+#lys, #tools { overflow: auto; min-height: 0; padding-bottom: 10px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#lys summary { display: flex; justify-content: space-between; padding: 7px 8px; cursor: pointer; color: var(--cy); list-style: none; } #lys summary::-webkit-details-marker { display: none; } #lys summary:hover { background: rgba(95, 225, 255, .08); }
+#lys summary span { font-size: 13px; color: var(--dim); } #lys details[open] { padding-bottom: 6px; } #lys details[open] .ly { animation: slip .3s ease-out both; } @keyframes slip { from { transform: translateX(-10px); opacity: 0; } }
+#tool { right: 22px; top: 22px; width: min(430px, 40vw); max-height: calc(100vh - 130px); display: flex; flex-direction: column; transform-origin: right top; } .app #tool { max-height: calc(100vh - 60px); }
+#tool header { display: flex; gap: 12px; align-items: start; margin-bottom: 10px; } #tB { overflow: auto; min-height: 0; padding: 0 4px 10px 0; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+#tool h3, #card h3 { margin: 16px 0 6px; font-size: 14px; font-weight: 600; color: var(--cy); } #tB > div:first-child > h3:first-child { margin-top: 6px; }
+.rows { display: grid; gap: 1px; } .row { display: grid; gap: 2px; padding: 8px 10px; text-align: left; border-left: 2px solid var(--c, var(--line)); overflow-wrap: anywhere; } .row small { color: var(--dim); font-size: 13px; } button.row:hover { background: rgba(95, 225, 255, .1); border-color: var(--cy); }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; margin: 4px 0; } .kv dt { color: var(--dim); } .kv dd { margin: 0; text-align: right; overflow-wrap: anywhere; min-width: 0; } .kv .wide { grid-column: 1 / -1; text-align: left; } .kv dt.wide { color: var(--cy); margin-top: 6px; } .kv dd.wide { border-left: 1px solid var(--line); padding-left: 10px; }
+.ask { display: flex; gap: 8px; margin-bottom: 12px; } .ask.col { flex-wrap: wrap; } .ask input, .ask select { flex: 1 1 120px; min-width: 0; height: 38px; padding: 0 12px; background: rgba(2, 12, 20, .8); border: 1px solid var(--line); color: var(--ice); } .ask input::placeholder { color: var(--dim); } .ask input:focus { border-color: var(--cy); outline: 0; }
+.ptx { margin: 6px 0 10px; color: var(--ice); line-height: 1.5; overflow-wrap: anywhere; } #info .ptx { max-height: 160px; overflow: auto; scrollbar-width: thin; } .pic { display: block; width: 100%; max-height: 190px; object-fit: cover; margin: 0 0 10px; } .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; } a.bt { color: var(--ice); text-decoration: none; }
+.huge { font-size: 40px; font-weight: 300; line-height: 1.1; margin: 8px 0; } .verdict { font-size: 24px; margin: 6px 0; } .quote { display: grid; grid-template-columns: 1fr 60px 86px 66px; gap: 10px; align-items: center; padding: 5px 4px; border-bottom: 1px solid var(--hair); } .quote b { font-weight: 400; text-align: right; } .quote em { font-style: normal; text-align: right; font-size: 13px; }
+.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .shots a { color: var(--dim); text-decoration: none; font-size: 12.5px; } .shots img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; }
+#time { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; padding: 8px 14px; background: var(--glass); border: 1px solid var(--line); } .app #time { bottom: 26px; } #time input { width: 200px; accent-color: var(--cy); } #time b { font-weight: 400; min-width: 46px; } .cross { cursor: crosshair !important; }
+#map { transition: filter .5s; } #map[data-look=night] { filter: grayscale(1) brightness(1.5) contrast(1.25) sepia(1) hue-rotate(62deg) saturate(3.2); } #map[data-look=thermal] { filter: grayscale(1) contrast(1.6) invert(1) sepia(1) hue-rotate(-38deg) saturate(5); } #map[data-look=mono] { filter: grayscale(1) contrast(1.35); }
 .ly { display: grid; grid-template-columns: 14px 1fr auto; gap: 10px; align-items: center; padding: 7px 8px; text-align: left; width: 100%; color: var(--dim); }
 .ly:hover { background: rgba(95, 225, 255, .08); }
 .ly i { width: 10px; height: 10px; border: 1.5px solid var(--c); transform: rotate(45deg); }
@@ -108,9 +125,9 @@ header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
 .maplibregl-ctrl-attrib { background: rgba(2, 7, 13, .6) !important; color: var(--dim) !important; font-size: 11px; } .maplibregl-ctrl-attrib a { color: var(--dim) !important; }
 .maplibregl-ctrl-bottom-right { bottom: 0; } .maplibregl-canvas { outline: 0; }
 .app #core, .app #bar, .app #rad, .app #boot { display: none; } .app #layers { bottom: 26px; } .app #info { bottom: 26px; } .app #toast { top: 20px; }
-#card { position: fixed; left: 50%; bottom: 40px; width: min(640px, 60vw); transform: translateX(-50%); } #card h2 { font-size: 22px; font-weight: 400; color: var(--ice); margin: 4px 0 8px; } #card p { margin: 0; color: var(--dim); } #card small { color: var(--cy); font-size: 14px; } #card a { color: var(--cy); }
+#card { position: fixed; left: 0; right: 0; margin: 0 auto; bottom: 40px; width: min(640px, 60vw); } #card .pic { max-height: 240px; } #card h2 { font-size: 22px; font-weight: 400; color: var(--ice); margin: 4px 0 8px; } #card p { margin: 0; color: var(--dim); } #card small { color: var(--cy); font-size: 14px; } #card a { color: var(--cy); }
 @media (max-width: 1100px) { #cam, #atk { width: 46vw; } #core { width: 250px; } #rad { width: 380px; margin-left: -190px; } }
-@media (max-height: 720px) { #layers { padding: 6px; } .ly { padding: 4px 8px; } #near { max-height: 84px; } }
+@media (max-height: 720px) { #layers { padding: 6px; max-height: calc(100vh - 250px); } .ly { padding: 4px 8px; } #near { max-height: 84px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01s !important; animation-iteration-count: 1 !important; } }
 </style>
 </head>
@@ -128,7 +145,8 @@ header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
 <section class="pn" id="core"><canvas id="arc" width="208" height="208"></canvas>
   <div id="st">Online<small id="ttask">Standing by</small></div>
   <div id="say" aria-live="polite"><p id="you"></p><p id="jar"></p></div></section>
-<nav class="pn" id="layers" aria-label="Map layers"></nav>
+<nav class="pn" id="layers" aria-label="Map layers and tools"><div id="tabs" role="tablist"><button role="tab" id="tb1" aria-selected="true">Layers</button><button role="tab" id="tb2" aria-selected="false">Tools</button></div><div id="lys"></div><div id="tools" hidden></div></nav>
+<section class="pn" id="tool" hidden><header><div><h2 id="tN"></h2><p id="tS"></p></div><button class="x" id="tX" aria-label="Close panel">✕</button></header><div id="tB"></div></section><div id="time" hidden></div>
 <section class="pn" id="cam" hidden><header><div><h2 id="cN"></h2><p id="cS"></p></div><button class="bt" id="cW">Add to wall</button><button class="x" id="cX" aria-label="Close camera">✕</button></header>
   <div id="shot"></div><div id="fresh"></div><div id="near"></div></section>
 <section class="pn" id="atk" hidden><header><div><h2>Attack map</h2><p id="aS"></p></div><button class="x" id="aX" aria-label="Close attack map">✕</button></header><div id="aB"></div></section>
@@ -146,6 +164,7 @@ header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
 <script type="module">
 import * as ML from "/world/lib/maplibre-gl.mjs";
 import * as CP from "/world/lib/cockpit.mjs";
+import * as MORE from "/world/lib/more.mjs";
 ML.setWorkerUrl("/world/lib/maplibre-gl-worker.mjs");
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async (u, o) => (await fetch(u, { cache: "no-store", ...o })).json();
@@ -267,16 +286,16 @@ function msg(t, url) {
 }
 function showStill(c) {
   const im = el("img"); im.alt = "Camera " + c.name; im.referrerPolicy = "no-referrer"; const u = c.still || c.url;
-  im.onerror = () => { if (cur === c) { clearInterval(camT); msg("This camera stopped answering. Pick another one below."); } };
+  im.onerror = () => { if (cur !== c) return; if (!c.via) { c.via = true; const s = { ...c, still: "/world/still?u=" + encodeURIComponent(u), via: true }; cur = s; showStill(s); } else { clearInterval(camT); msg("This camera stopped answering. Pick another one below."); } };
   im.src = bust(u); $("shot").replaceChildren(im); clearInterval(camT); camT = setInterval(() => im.src = bust(u), 15000);
 }
-function showCam(c, near) {
-  closeCam(); cur = c; $("atk").hidden = true; unfold($("cam"));
+function showCam(c, near, label) {
+  closeCam(); more?.shut(); cur = c; $("atk").hidden = true; unfold($("cam"));
   $("cN").textContent = c.name; $("cS").textContent = [c.city, c.country, c.src].filter((x, i, a) => x && a.indexOf(x) === i).join(", ") + (c.vague ? ". Exact spot unknown, so the pin is the middle of town" : c.km ? `, ${dist(c.km)} from target` : "");
   const age = c.age == null ? "" : c.age < 1 ? ", taken just now" : `, taken ${Math.round(c.age)} min ago`;
-  $("fresh").textContent = { mp4: "Short clip on repeat" + age, img: "Still picture, refreshes by itself" + age, hls: "Live video", youtube: "Live video from the owner's YouTube", iframe: "Live player from the owner", link: "Only viewable on the owner's site" }[c.kind];
+  $("fresh").textContent = { mp4: "Short clip on repeat" + age, img: "Still picture, refreshes by itself" + age, hls: "Live video", youtube: "Live video from the owner's YouTube", iframe: "Live player from the owner", link: "Only viewable on the owner's site" }[c.kind]; if (label && c.kind !== "link") $("fresh").textContent = label;
   const box = $("shot"); box.classList.remove("lock"); void box.offsetWidth; box.classList.add("lock");
-  if (c.kind === "link") msg("The owner of this camera doesn't allow it to play here.", c.url);
+  if (c.kind === "link") msg(label ? "This channel doesn't allow playing here." : "The owner of this camera doesn't allow it to play here.", c.url);
   else if (c.kind === "img") showStill(c);
   else if (c.kind === "youtube" || c.kind === "iframe") {
     const f = el("iframe"); f.allow = "autoplay; fullscreen; encrypted-media"; f.title = c.name; f.referrerPolicy = "strict-origin-when-cross-origin";
@@ -286,7 +305,7 @@ function showCam(c, near) {
     const v = el("video"); Object.assign(v, { muted: true, loop: c.kind === "mp4", autoplay: true, playsInline: true }); if (c.still) v.poster = c.still;
     const bad = () => { if (cur !== c) return; if (c.still) { $("fresh").textContent = "Video is down, showing the still picture"; showStill(c); } else msg("This camera stopped answering. Pick another one below."); };
     box.replaceChildren(v);
-    if (c.kind === "hls" && window.Hls?.isSupported()) { hls = new Hls({ liveDurationInfinity: true }); hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) { hls?.destroy(); hls = null; bad(); } }); hls.loadSource(c.url); hls.attachMedia(v); }
+    if (c.kind === "hls" && window.Hls?.isSupported()) { hls = new Hls({ liveDurationInfinity: true }); hls.on(Hls.Events.ERROR, (_, d) => { if (!d.fatal) return; if (!c.via && d.type === Hls.ErrorTypes.NETWORK_ERROR) { c.via = true; hls.loadSource("/world/hls?u=" + encodeURIComponent(c.url)); hls.startLoad(); v.play().catch(() => {}); return; } hls?.destroy(); hls = null; c.via = false; bad(); }); hls.loadSource(c.url); hls.attachMedia(v); }
     else { v.onerror = bad; v.src = c.kind === "mp4" && c.still ? bust(c.url) : c.url; if (c.still) camT = setInterval(() => { v.src = bust(c.url); }, 120000); }
     v.play().catch(() => {});
   }
@@ -297,7 +316,7 @@ async function pick(id) {
   task("Checking camera"); const d = await get("/world/cam?id=" + encodeURIComponent(id)).catch(() => ({ error: "Jarvis isn't answering." }));
   if (d.error) { task("Standing by"); return toast(d.error); } goCam({ cam: d.cam, near: d.near, hop: true });
 }
-let pending = null, pendingBrief = null;
+let pending = null, pendingBrief = null, more = null;
 async function goCam({ place: p, cam, near, hop }) {
   const at = { name: cam.name, lat: cam.lat, lon: cam.lon, sub: cam.vague ? "Somewhere in " + cam.city : cam.city, zoom: cam.vague ? 13.2 : 16.4 };
   if (!hop && pending) { const ok = await pending; if (!ok) return; } else if (!hop) { if (!await travel(p)) return; }
@@ -311,15 +330,18 @@ const LY = {
   radio: { n: "Radio stations", c: "#c3a6ff", every: 0 }, quakes: { n: "Earthquakes", c: "#ffa53d", every: 300 }, attacks: { n: "DDoS traffic", c: "#ff6a4d", every: 600 },
   iss: { n: "Space station", c: "#ffffff", every: 6 }, cables: { n: "Undersea cables", c: "#3f9fff", every: 0 }, night: { n: "Night side", c: "#7f8cff", every: 60 },
 };
-const on = { flights: true, night: true }, raw = {}, last = {}, busy = {};
+for (const k in LY) LY[k].g = MORE.OLD[k]; Object.assign(LY, MORE.LAYERS);
+const on = { flights: true, night: true, bld: true }, raw = {}, last = {}, busy = {}, GR = MORE.GROUPS.map((n, i) => { const d = el("details"), s = el("summary", n); d.open = i < 2; s.append(el("span", "")); d.append(s); d.s = s.lastChild; $("lys").append(d); return d; });
+const groups = () => GR.forEach((d, i) => { const n = Object.keys(LY).filter(k => LY[k].g === i && on[k]).length; d.s.textContent = n ? n + " on" : ""; });
+for (const [a, b, p, q] of [["tb1", "tb2", "lys", "tools"], ["tb2", "tb1", "tools", "lys"]]) $(a).onclick = () => { $(a).setAttribute("aria-selected", true); $(b).setAttribute("aria-selected", false); $(p).hidden = false; $(q).hidden = true; };
 for (const [k, d] of Object.entries(LY)) {
-  const b = el("button", null, "ly"); b.style.setProperty("--c", d.c); b.append(el("i"), el("span", d.n), el("span", "")); b.onclick = () => layer(k, !on[k]); d.b = b; $("layers").append(b);
+  const b = el("button", null, "ly"); b.style.setProperty("--c", d.c); b.append(el("i"), el("span", d.n), el("span", "")); b.onclick = () => layer(k, !on[k]); d.b = b; GR[d.g].append(b);
 }
 const note = el("div"); note.id = "lnote"; $("layers").append(note);
-const count = (k, t) => LY[k].b.lastChild.textContent = t;
+const count = (k, t) => LY[k].b.lastChild.textContent = on[k] ? t : "";
 function layer(k, v) {
-  if (!LY[k]) return; on[k] = v; LY[k].b.setAttribute("aria-pressed", v); if (!v) { count(k, ""); if (k === "attacks") $("atk").hidden = true; }
-  for (const id of LY[k].ids || []) map.setLayoutProperty(id, "visibility", v ? "visible" : "none");
+  if (!LY[k]) return; const was = on[k]; on[k] = v; groups(); if (!v && was) LY[k].off?.(); LY[k].b.setAttribute("aria-pressed", v); if (!v) { count(k, ""); if (k === "attacks") $("atk").hidden = true; }
+  for (const id of LY[k].ids || []) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", v ? "visible" : "none");
   if (v) load(k);
 }
 const pos = (r, now) => {     // glide on from the last report, so planes and ships keep moving between updates
@@ -338,7 +360,8 @@ async function load(k) {
   if (busy[k] || !on[k]) return; busy[k] = true; last[k] = Date.now();
   const c = map.getCenter(), q = `?lat=${c.lat.toFixed(2)}&lon=${ML.LngLat.convert([c.lng, 0]).wrap().lng.toFixed(2)}&z=${map.getZoom().toFixed(1)}`;
   try {
-    if (k === "night") put("night", [night()]);
+    if (LY[k].go) await LY[k].go();
+    else if (k === "night") put("night", [night()]);
     else if (k === "cables") { if (!raw.cables) { raw.cables = await get("/world/data/cables.json"); map.getSource("cables").setData(raw.cables); } count(k, raw.cables.features.length); }
     else {
       const d = await get("/world/" + k + q); if (k !== "iss" && !d.items) throw 0;
@@ -351,7 +374,7 @@ async function load(k) {
       if (k === "attacks") { raw[k] = d; arcs(d.items); }
       if (d.items) count(k, d.items.length.toLocaleString("en")); if (d.error && !d.items?.length) count(k, "offline");
     }
-  } catch { count(k, "offline"); } finally { busy[k] = false; }
+  } catch (e) { if (on[k]) count(k, "offline"); if (LY[k].go) console.warn(k + ":", e?.message || e); } finally { busy[k] = false; }
 }
 function night() {      // where the sun is below the horizon right now
   const t = Date.now() / 864e5 + 2440587.5 - 2451545, g = (357.529 + .98560028 * t) * R, L = (280.459 + .98564736 * t) * R + (1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * R, e = 23.439 * R;
@@ -370,7 +393,7 @@ function arcs(items) {
   put("arcs", paths.map(p => ({ type: "Feature", properties: { v: p.v }, geometry: { type: "LineString", coordinates: p.l } })));
 }
 async function attackPanel() {
-  closeCam(); layer("attacks", true); unfold($("atk")); if (map.getZoom() > 3) home(); $("aS").textContent = "Detected threats, live from Kaspersky";
+  closeCam(); more?.shut(); layer("attacks", true); unfold($("atk")); if (map.getZoom() > 3) home(); $("aS").textContent = "Detected threats, live from Kaspersky";
   const f = el("iframe"); f.src = "https://cybermap.kaspersky.com/en/widget/dynamic/dark"; f.title = "Kaspersky live threat map"; f.setAttribute("sandbox", "allow-scripts allow-same-origin"); $("aB").replaceChildren(f);
   for (let i = 0; i < 40 && !raw.attacks; i++) await sleep(250);
   const d = raw.attacks || {}, o = el("ol");
@@ -392,7 +415,8 @@ function drawTrip(now = Date.now() / 1000) {
   if (A) f.push(PT(...A, { k: "port", t: `${R2.a.iata || ""}\n${R2.a.city}` })); if (B) f.push(PT(...B, { k: "port", t: `${R2.b.iata || ""}\n${R2.b.city}` })); put("trip", f);
   if (B && $("fGo")) { const left = km(at, B), m = left / Math.max(150, sel.r.kt * 1.852) * 60 + (left > 100 ? 9 : 3); $("fGo").textContent = Math.round(left).toLocaleString("en") + " km"; $("fEta").textContent = new Date(Date.now() + m * 6e4).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) + " your time"; }
 }
-function dropTrip() { sel = null; put("trip", []); }
+const dropped = [], before = [];
+function dropTrip() { sel = null; put("trip", []); for (const f of dropped) f(); }
 async function flightInfo(id, follow, seat) {
   const r = raw.flights?.find(x => x.id === id); if (!r) return; if (follow) trackHex = id; dropTrip(); const me = sel = { r };
   const rows = [["Altitude", r.alt ? r.alt.toLocaleString("en") + " ft" : ""], ["Speed", Math.round(r.kt * 1.852) + " km/h"], ["Heading", r.hd + "°"], ["Type / country", r.x], ["Source", r.src]];
@@ -443,6 +467,7 @@ const DO = {
   locate: c => { closeCam(); $("atk").hidden = true; pending = travel(c.place); }, camera: c => goCam(c),
   nocam: async c => { if (await (pending || true)) task("No public camera here"); }, cam_close: closeCam,
   layer: async c => { layer(c.layer, c.on); if (c.on && c.place) { await travel({ ...c.place, zoom: Math.min(c.place.zoom, 9) }); load(c.layer); } else if (c.on && c.layer === "attacks") attackPanel(); },
+  tool: c => more.tool(c), card: c => more.card(c), report: c => more.report(c), look: c => more.look(c), directions: c => { ++trip; closeCam(); more.directions(c); },
   cams_moved: () => { if (on.cams) load("cams"); }, cockpit: () => cockpit(), cockpit_close: () => CP.close(),
   attacks: attackPanel, radio_map: () => { layer("radio", true); home(); },
   radio: async c => { list = c.stations; tries.n = 0; layer("radio", true); tune(0); closeCam(); await travel({ ...c.place, zoom: Math.min(c.place.zoom, 11) }); }, radio_next: () => $("rNx").click(), radio_stop: stopRadio,
@@ -511,7 +536,7 @@ function frame(ms) {
 $("cW").hidden = !APP; $("cW").onclick = () => fetch("/app/wall", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ do: "add", id: cur.id }) }).then(r => r.json()).then(d => toast(d.error || "On your camera wall")); $("cX").onclick = closeCam; $("aX").onclick = () => $("atk").hidden = true; $("iX").onclick = () => { $("info").hidden = true; trackHex = ""; dropTrip(); };
 $("mic").onclick = () => fetch("/toggle");
 $("cmd").onsubmit = e => { e.preventDefault(); const q = $("q").value.trim(); if (q) { fetch("/api/say?text=" + encodeURIComponent(q)); $("q").value = ""; } };
-addEventListener("keydown", e => { if (e.key === "Escape" && !cp) { if (document.activeElement === $("q")) $("q").blur(); else if (cur) closeCam(); else if (!$("info").hidden) $("iX").click(); else if (!$("atk").hidden) $("aX").click(); else home(); } });
+addEventListener("keydown", e => { if (e.key === "Escape" && !cp) { if (document.activeElement === $("q")) $("q").blur(); else if (cur) closeCam(); else if (!$("info").hidden) $("iX").click(); else if (!$("atk").hidden) $("aX").click(); else if (more.isOpen()) more.shut(); else home(); } });
 document.addEventListener("visibilitychange", () => document.hidden || poll());
 
 await mapReady;
@@ -538,11 +563,12 @@ add("cams", "camsN", { type: "symbol", filter: ["has", "point_count"], minzoom: 
 add("cams", "cams", { type: "symbol", filter: ["!", ["has", "point_count"]], layout: { "icon-image": ["match", ["get", "v"], 1, "camv", "cam"], "icon-allow-overlap": true, "text-field": ["step", ["zoom"], "", 14, ["get", "t"]], "text-optional": true, ...text }, paint: tp });
 for (const [k, i] of [["ships", "ship"], ["flights", "plane"]]) add(k, k, { type: "symbol", layout: { "icon-image": i, "icon-size": ["interpolate", ["linear"], ["zoom"], 1, .28, 6, .7, 11, 1.1], "icon-rotate": ["get", "hd"], "icon-rotation-alignment": "map", "icon-allow-overlap": true, "icon-ignore-placement": true, "text-field": ["step", ["zoom"], "", 7.5, ["get", "t"]], "text-optional": true, ...text }, paint: tp });
 add("iss", "iss", { type: "symbol", layout: { "icon-image": "iss", "icon-allow-overlap": true, "text-field": "ISS", ...text }, paint: tp });
-for (const k in LY) LY[k].b.setAttribute("aria-pressed", !!on[k]);
 const click = { cams: p => pick(p.id), camsC: (p, e) => { orbit = false; move({ center: e.lngLat.toArray(), zoom: map.getZoom() + 2.2 }, 700); }, flights: p => flightInfo(p.id), ships: p => { dropTrip(); const r = raw.ships.find(x => String(x.id) === p.id); if (r) info(r.tag || "MMSI " + r.id, SHIP(r.type), [["Speed", r.kt + " kn"], ["Heading", Math.round(r.hd) + "°"], ["Destination", r.x], ["MMSI", r.id], ["Source", r.src]]); },
   radio: p => { const s = raw.radio[p.id]; tries.n = 0; list = [s, ...raw.radio.filter(x => x !== s && !x.off && km([x.lon, x.lat], [s.lon, s.lat]) < 60).slice(0, 15)]; tune(0); }, quakes: p => dropTrip() || info("Magnitude " + (+p.m).toFixed(1), p.t, [["Time", new Date(p.at * 1000).toLocaleString("en-GB")], ["Source", "USGS"]]), iss: p => dropTrip() || info("Space station", "", [["Altitude", Math.round(p.alt) + " km"], ["Speed", Math.round(p.vel).toLocaleString("en") + " km/h"]]) };
 const order = ["cams", "flights", "ships", "iss", "radio", "camsC", "quakes"];
-map.on("click", e => { const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: order }); hit.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id)); if (hit[0]) click[hit[0].layer.id](hit[0].properties, e); });
+for (const k in LY) LY[k].b.setAttribute("aria-pressed", !!on[k]);
+more = MORE.setup({ ML, map, $, el, get, put, info, move, travel, toast, layer, LY, on, raw, count, PT, FC, km, dist, click, order, icon, unfold, font, showCam, dropTrip, load, task, sweep, calm, APP, great, dropped, before, paused: () => paused || !!cp, stop: () => { ++trip; unaim(); orbit = false; trackHex = ""; } });
+map.on("click", e => { if (before.some(f => f(e))) return; const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: order }); hit.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id)); if (hit[0]) click[hit[0].layer.id](hit[0].properties, e); });
 let wide = true;
 let hov = 0; map.on("mousemove", e => { const n = performance.now(); if (n - hov < 80) return; hov = n; map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: order }).length ? "pointer" : ""; });
 $("boot").style.opacity = 0; requestAnimationFrame(frame);

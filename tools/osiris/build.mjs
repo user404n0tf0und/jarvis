@@ -1,0 +1,12 @@
+import esbuild from "esbuild"; import fs from "fs"; import path from "path";
+export const R = "air-quality fires gdelt-events gdelt frontlines weather satellites satellites/orbit space-weather radar wind infrastructure maritime malware cyber-threats cyber-attacks conflicts country-risk region-dossier live-news transit sentinel markets crypto news earthquakes earthquakes/mexico cctv cctv/resolve osint/ip osint/dns osint/whois osint/certs osint/bgp osint/cve osint/mac osint/shodan osint/threats directions".split(" ");
+const root = path.resolve("."), S = n => path.join(root, "shim", n);
+let src = fs.readFileSync("entry.js", "utf8").replace("ROUTES_IMPORT", R.map((r, i) => `import { GET as g${i} } from "@/app/api/${r}/route";`).join("\n")).replace("ROUTES_MAP", R.map((r, i) => `"${r}": g${i}`).join(", ")); fs.writeFileSync("entry.gen.js", src);
+const swap = { "lib/stealthFetch": "stealth.js", "lib/ssrf-guard": "guard.js", "lib/httpJson": "http.js", "lib/places-server": "places.js" };
+const plug = { name: "jarvis", setup(b) {
+  b.onLoad({ filter: /wasm-build/ }, () => ({ contents: "module.exports = {}", loader: "js" })); b.onResolve({ filter: /^next\/server$/ }, () => ({ path: S("next.js") })); b.onResolve({ filter: /^ws$/ }, () => ({ path: S("ws.js") }));
+  b.onResolve({ filter: /^(node:.*|fs|path|https?|crypto|zlib|os|net|dns|stream)$/ }, a => a.importer.includes("node_modules") ? { path: S("node.js") } : { path: S("node.js") });
+  b.onResolve({ filter: /^(@\/|\.\.?\/)/ }, a => { if (a.importer.includes("node_modules")) return; const p = a.path.startsWith("@/") ? path.join(root, "src", a.path.slice(2)) : path.resolve(a.resolveDir, a.path); for (const k in swap) if (p.endsWith(k)) return { path: S(swap[k]) }; for (const e of ["", ".ts", ".tsx", ".js", "/index.ts"]) if (fs.existsSync(p + e) && fs.statSync(p + e).isFile()) return { path: p + e }; });
+} };
+const r = await esbuild.build({ entryPoints: ["entry.gen.js"], bundle: true, format: "iife", platform: "browser", target: "chrome120", minify: true, outfile: "osiris-core.js", plugins: [plug], logLevel: "error", metafile: true, legalComments: "inline", define: { "process.env.NODE_ENV": '"production"' }, nodePaths: [path.join(root, "node_modules")] });
+const o = Object.values(r.metafile.outputs)[0]; console.log("KB", Math.round(o.bytes / 1024)); console.log(Object.entries(o.inputs).sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput).slice(0, 12).map(([k, v]) => Math.round(v.bytesInOutput / 1024) + " " + k).join("\n"));
