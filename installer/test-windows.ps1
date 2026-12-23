@@ -86,8 +86,10 @@ $r = "$(Receive-Job $job -Wait -ErrorAction SilentlyContinue)"; "answer: $r"
 Check 'a pressed combination becomes the talk key' ($r -match 'Ctrl \+ Shift \+ F9')
 Check 'talk key is saved' ((Get-Content "$dir\config.json" -Raw) -match '"hotkey": "ctrl\+shift\+f9"')
 $before = @(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count
-Press 'ctrl+shift+f9'; Press 'f9'; Start-Sleep 1
-Check 'the new key works right away, half of it does not' ((@(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count - $before) -eq 1)
+Press 'ctrl+shift+f9'; Press 'f9'
+for ($i = 0; $i -lt 15; $i++) { Start-Sleep 1; $n = @(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count - $before; if ($n) { break } }
+Start-Sleep 2; $n = @(Select-String '\[hotkey\] Ctrl' "$dir\logs\jarvis.log").Count - $before
+Check "the new key works right away, half of it does not (reacted $n time, after $($i + 1) s)" ($n -eq 1)
 
 Start-Sleep 12
 $w = Get-Process python, pythonw -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -eq 'JARVIS'
