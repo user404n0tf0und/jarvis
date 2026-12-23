@@ -1,5 +1,11 @@
 # What is new
 
+## 1.3.1, 2026-12-23
+
+- Fixed: many radio stations did not play. Jarvis now fetches the stream himself, understands playlist files, and hides stations that are off the air.
+- Fixed: Hellevoetsluis showed up as "kazakshtan", because of a wrong name in the public map data. Names that look wrong are now checked against a second source.
+- Fixed: a cockpit that was left open kept asking for the position of its plane, thousands of times. It now asks less often, uses a second source, and closes when the plane is gone.
+
 ## 1.3.0, 2026-12-22
 
 - Fixed: about 300 webcams were pinned on the middle of their town. Jarvis now looks up the real spot when you come near, and says so when it is unknown.
