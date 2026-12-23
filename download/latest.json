@@ -1,14 +1,12 @@
 {
-  "version": "1.4.0",
-  "sha256": "ef154bef92ad524bfc7a4ab048123fec8443a25f6339ad9e8963db2f840ce5ba",
+  "version": "1.5.0",
+  "sha256": "be064f33ece3953d565e04eaf7fb0e4289d6408d5cd3c7d666c89087e604d0eb",
   "date": "2026-12-23",
   "notes": [
-    "29 new layers on the globe: rain radar, clouds, wind, fires, disasters, satellites with their orbits, military planes, buses and trains, news, conflict zones, malware servers and more",
-    "Thousands of extra cameras, collected while you look around",
-    "Wikipedia: he reads the short version, shows the picture and flies you there",
-    "Is this link safe? Copy a link and ask",
-    "Rocket launches, directions, space weather, markets, network tools, a measuring tape and night vision",
-    "Right-click the globe for a file on that place",
-    "Alerts for storms, floods, volcanoes and rocket launches"
+    "New Search screen: one bar for your files, Wikipedia, GitHub, papers, books and the web",
+    "Drop in a picture: find copies of it, ask what it is or where it is, and save a clean copy without hidden data",
+    "Check a download for viruses without uploading it",
+    "See if a username is still free on 11 sites",
+    "Check if a password has leaked, without it leaving your PC"
   ]
 }

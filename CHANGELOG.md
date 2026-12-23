@@ -1,5 +1,13 @@
 # What is new
 
+## 1.5.0, 2026-12-23
+
+- New Search screen: one bar for your files, Wikipedia, GitHub, papers, books and the web
+- Drop in a picture: find copies of it, ask what it is or where it is, and save a clean copy without hidden data
+- Check a download for viruses without uploading it
+- See if a username is still free on 11 sites
+- Check if a password has leaked, without it leaving your PC
+
 ## 1.4.0, 2026-12-23
 
 - 29 new layers on the globe: rain radar, clouds, wind, fires, disasters, satellites with their orbits, military planes, buses and trains, news, conflict zones, malware servers and more
