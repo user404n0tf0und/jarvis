@@ -1,10 +1,14 @@
 {
-  "version": "1.3.1",
-  "sha256": "7d1ac9e6deb676949de6a79519135536d35718d9565f08163133856ba93d7616",
+  "version": "1.4.0",
+  "sha256": "ef154bef92ad524bfc7a4ab048123fec8443a25f6339ad9e8963db2f840ce5ba",
   "date": "2026-12-23",
   "notes": [
-    "Fixed: many radio stations did not play. Jarvis now fetches the stream himself, understands playlist files, and hides stations that are off the air.",
-    "Fixed: Hellevoetsluis showed up as \"kazakshtan\", because of a wrong name in the public map data. Names that look wrong are now checked against a second source.",
-    "Fixed: a cockpit that was left open kept asking for the position of its plane, thousands of times. It now asks less often, uses a second source, and closes when the plane is gone."
+    "29 new layers on the globe: rain radar, clouds, wind, fires, disasters, satellites with their orbits, military planes, buses and trains, news, conflict zones, malware servers and more",
+    "Thousands of extra cameras, collected while you look around",
+    "Wikipedia: he reads the short version, shows the picture and flies you there",
+    "Is this link safe? Copy a link and ask",
+    "Rocket launches, directions, space weather, markets, network tools, a measuring tape and night vision",
+    "Right-click the globe for a file on that place",
+    "Alerts for storms, floods, volcanoes and rocket launches"
   ]
 }

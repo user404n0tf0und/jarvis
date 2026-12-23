@@ -1,5 +1,15 @@
 # What is new
 
+## 1.4.0, 2026-12-23
+
+- 29 new layers on the globe: rain radar, clouds, wind, fires, disasters, satellites with their orbits, military planes, buses and trains, news, conflict zones, malware servers and more
+- Thousands of extra cameras, collected while you look around
+- Wikipedia: he reads the short version, shows the picture and flies you there
+- Is this link safe? Copy a link and ask
+- Rocket launches, directions, space weather, markets, network tools, a measuring tape and night vision
+- Right-click the globe for a file on that place
+- Alerts for storms, floods, volcanoes and rocket launches
+
 ## 1.3.1, 2026-12-23
 
 - Fixed: many radio stations did not play. Jarvis now fetches the stream himself, understands playlist files, and hides stations that are off the air.
