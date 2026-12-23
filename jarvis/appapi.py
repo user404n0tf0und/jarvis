@@ -21,7 +21,7 @@ UI = BASE / "jarvis" / "ui"
 FILE = BASE / "app.json"
 HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
-SCREENS = ("home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history", "settings")
+SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "quiet_from": 23, "quiet_to": 8,
             "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0}
 
@@ -116,7 +116,7 @@ def show(screen: str = "") -> bool:
 # ------------------------------------------------------------------ voice: moving around in the app
 _NAV = {
     "home": r"home screen|dashboard|main screen|hoofdscherm", "cameras": r"camera wall|cameramuur|wall of cameras",
-    "mission": r"mission control|missie ?controle", "office": r"(?:pixel )?office|kantoor",
+    "search": r"search(?: screen| panel)?|zoekscherm", "mission": r"mission control|missie ?controle", "office": r"(?:pixel )?office|kantoor",
     "lights": r"light(?:s)? (?:panel|screen|control)|smart home|lampen ?scherm", "media": r"media (?:deck|screen|player)|music screen",
     "protocols": r"protocols?(?: editor| screen)?|protocollen", "history": r"(?:conversation |chat )?history|geschiedenis",
     "settings": r"(?:jarvis|app) settings|jarvis instellingen",
@@ -129,6 +129,18 @@ def parse(t: str):
     s = songs.parse(t)
     if s:
         return s
+    m = re.fullmatch(r"(?:is|check if|check whether) (?:the )?(?:username|user name|name) (\S+)(?: is)? (?:free|taken|available)", t)
+    if m:
+        return a("search", mode="name", q=m.group(1))
+    if re.fullmatch(r"(?:do a |start a )?reverse image search|(?:where (?:is|does)|search) (?:this|that) (?:image|picture|photo)(?: come)?(?: from)?", t):
+        return a("search", mode="picture")
+    if re.fullmatch(r"(?:has|is|was) my password (?:been )?leaked|(?:check|test) my password|password leak check", t):
+        return a("search", mode="pass")
+    if re.fullmatch(r"(?:scan|check) (?:a|this|my) (?:file|download)(?: for viruses)?", t):
+        return a("search", mode="file")
+    m = re.fullmatch(r"(?:search|look) everywhere for (.+)|search everything for (.+)", t)
+    if m:
+        return a("search", mode="all", q=m.group(1) or m.group(2))
     go = r"(?:(?:show|open|go to|switch to|bring up|take me to|ga naar|laat|toon)(?: me)?\s+)"
     for s, rx in _NAV.items():
         if re.fullmatch(rf"{go}(?:the |my |de |het |mijn )?(?:{rx})(?: zien)?", t) or (s in ("mission", "cameras") and re.fullmatch(rx, t)):
@@ -155,6 +167,11 @@ def run(a: dict):
             return "The app isn't installed yet. Run Repair first."
         return None if s == "home" else {"mission": "Mission control.", "cameras": "Camera wall.", "lights": "Smart home.", "media": "Media deck.",
                                          "world": "World view."}.get(s, s.capitalize() + ".")
+    if do == "search":
+        if not show("search"):
+            return "The app isn't installed yet. Run Repair first."
+        push("search", mode=a.get("mode"), q=a.get("q") or "")
+        return {"name": f"Checking {a.get('q')}.", "picture": "Drop the picture in.", "pass": "Type it on the screen, don't say it out loud.", "file": "Drop the file in."}.get(a.get("mode"), "Searching.")
     if do in ("mini", "hide"):
         return ("Shrinking." if do == "mini" else None) if _control({"do": do}, 2) else "The app isn't running."
     if do == "boot":
@@ -622,7 +639,7 @@ def spotify_do(d: dict):
 
 # ------------------------------------------------------------------ settings
 KEY_NAMES = {"groq": "Groq", "anthropic": "Claude API", "gemini": "Google Gemini", "openrouter": "OpenRouter", "nvidia": "NVIDIA",
-             "spotify_client_id": "Spotify", "cloudflare": "Cloudflare Radar (DDoS)", "virustotal": "VirusTotal (link checker)"}
+             "spotify_client_id": "Spotify", "cloudflare": "Cloudflare Radar (DDoS)", "virustotal": "VirusTotal (links and files)"}
 BATS = {"keys": "Keys.bat", "lights": "Link-Lamps.bat", "discord": "Discord-Bot.bat", "claude": "Claude-Code.bat"}
 
 
@@ -817,6 +834,19 @@ def song_file(h):
         return h._json({"error": "Saving that file didn't work."}, 500)
 
 
+def search_image(h):
+    """A picture for the Search screen, the file itself as the body."""
+    import search
+    q = {k: v[0] for k, v in parse_qs(urlparse(h.path).query).items()}
+    try:
+        return h._json(search.picture(h.rfile, int(h.headers.get("Content-Length") or 0), q.get("name", "")))
+    except Exception as e:
+        h.close_connection = True
+        if not isinstance(e, ValueError):
+            print("[search] picture:", e)
+        return h._json({"error": str(e)[:200] if isinstance(e, ValueError) else "I can't read that picture."}, 200)
+
+
 def post(h, p: str):
     try:
         n = int(h.headers.get("Content-Length") or 0)
@@ -832,6 +862,9 @@ def post(h, p: str):
 
 
 def _post(act: str, d: dict) -> dict:
+    if act == "search":
+        import search
+        return search.post(d)
     if act == "say":
         t = str(d.get("text") or "").strip()[:400]
         if t:

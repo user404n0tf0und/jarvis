@@ -66,6 +66,10 @@ main { position: relative; overflow: hidden; }
 #boot > div { display: grid; grid-template-columns: min(52vh, 40vw) 340px; gap: 60px; align-items: center; } #boot canvas { width: 100%; aspect-ratio: 1; } #boot ul { list-style: none; margin: 18px 0 0; padding: 0; } #boot li { display: flex; justify-content: space-between; gap: 20px; padding: 7px 0; border-bottom: 1px solid var(--hair); animation: ln .25s; } #boot li span { color: var(--dim); text-align: right; } #boot li.no span { color: var(--amber); } @keyframes ln { from { opacity: 0; transform: translateX(-14px); } }
 #off { text-align: center; } #off h1 { margin-bottom: 8px; } #off .bt { margin-top: 20px; }
 #wiz .pn { width: min(620px, 92vw); padding: 34px 38px; } #wiz h1 { margin-bottom: 8px; } #wiz .body { margin: 22px 0; min-height: 190px; } #wiz .btns { justify-content: space-between; margin: 0; }
+#sB { min-height: 70vh; } #sB.drop { outline: 2px dashed var(--cy); outline-offset: 12px; } #sT .bt[aria-pressed=true] { border-color: var(--cy); background: rgba(95, 225, 255, .16); } #sW { display: flex; gap: 8px; max-width: 860px; } #sQ { flex: 1; min-width: 0; height: 50px; font-size: 18px; } #sH { margin: 10px 0 22px; max-width: 75ch; }
+#sO .pn { margin-bottom: 14px; } #sO h3 { margin: 14px 0 4px; font-size: 18px; font-weight: 600; } #sO p { margin: 4px 0 10px; line-height: 1.5; max-width: 75ch; } .sv { font-size: 24px; margin: 6px 0; } .skv { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; margin: 8px 0; } .skv dt { color: var(--dim); } .skv dd { margin: 0; overflow-wrap: anywhere; }
+.scols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; } .spic { display: block; max-width: 100%; max-height: 62vh; margin: 0 auto; } .scards { columns: 2 420px; column-gap: 14px; } .scards .pn { break-inside: avoid; } .srow { display: flex; gap: 12px; width: 100%; text-align: left; padding: 9px 8px; border-top: 1px solid var(--hair); } .srow:hover { background: rgba(95, 225, 255, .1); } .srow span { min-width: 0; overflow-wrap: anywhere; } .srow b { display: block; font-weight: 600; } .srow small { color: var(--dim); font-size: 13px; } .srow img { width: 72px; height: 72px; object-fit: cover; flex: none; }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 1px 24px; } .scell { display: flex; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--hair); } .scell b { font-weight: 600; text-align: right; }
 </style>
 </head>
 <body>
@@ -82,6 +86,8 @@ main { position: relative; overflow: hidden; }
   <section class="sc" id="cameras"><div class="hd"><div><h1>Camera wall</h1></div><div><form class="srch" id="wadd" style="margin:0"><input class="in" placeholder="Add a place, like Times Square" aria-label="Add a camera near" style="width:270px"><button class="bt go">Add</button></form><button class="bt" id="wre">Refresh</button></div></div><div id="wall"></div></section>
   <section class="sc full" id="mission"></section>
   <section class="sc full" id="office"></section>
+  <section class="sc" id="search"><div class="hd"><div><h1>Search</h1></div></div><div id="sB"><div class="btns" id="sT" style="margin-top:0"></div>
+    <form id="sW"><input class="in" id="sQ" spellcheck="false"><button class="bt go" id="sG">Search</button><button class="bt" type="button" id="sF" hidden>Choose a file</button><input type="file" id="sI" hidden></form><p class="dim" id="sH"></p><div id="sO" aria-live="polite"></div></div></section>
   <section class="sc" id="lights"><div class="hd"><div><h1>Smart home</h1></div><div><button class="bt" data-l="on">All on</button><button class="bt" data-l="off">All off</button></div></div>
     <div class="two"><div class="pn"><canvas id="wheel" width="600" height="600" aria-label="Colour wheel"></canvas><label><span class="dim">Brightness</span><input type="range" id="lbr" min="1" max="100" value="80"></label></div>
       <div><div class="pn" style="margin-bottom:20px"><h2>Lamps</h2><div id="lamps" class="dim">Asking your lamps</div></div><div class="cards" id="scn"></div></div></div></section>
@@ -104,12 +110,13 @@ main { position: relative; overflow: hidden; }
 <script src="/world/lib/hls.min.js"></script>
 <script type="module">
 import { $, get, post, el, sleep, calm, Reactor, LABEL, playCam } from "/app/lib/hud.js";
+import { searchScreen } from "/app/lib/search.js";
 let state = "loading", level = 0, game = false, cur = "", booting = false;
 const fail = e => toast({ title: e.message || String(e) }, 6000);
 const act = (u, d) => post(u, d).then(r => { if (r.text) toast({ title: r.text }, 4000); return r; }).catch(e => { fail(e); return null; });
 
 /* ---------- screens */
-const I = { home: ["Home", "M3 11 12 4l9 7M6 9.500V20h12V9.500"], world: ["World", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"], cameras: ["Cameras", "M3 7h12v10H3zM15 11l6-3v8l-6-3"], mission: ["Mission", "M4 5h16v11H4zM9 20h6M12 16v4M8 12l2.500-3 2 2L16 8"], office: ["Office", "M4 20V8h16v12M4 12h16M9 8V4h6v4M9 16h6"], lights: ["Lights", "M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.700.700-1 1.500-1 2H9c0-.500-.300-1.300-1-2z"], media: ["Media", "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"], protocols: ["Protocols", "M13 3 5 14h6l-1 7 8-11h-6z"], history: ["History", "M12 7v5l3 2M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4"], settings: ["Settings", "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5"] };
+const I = { home: ["Home", "M3 11 12 4l9 7M6 9.500V20h12V9.500"], world: ["World", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"], cameras: ["Cameras", "M3 7h12v10H3zM15 11l6-3v8l-6-3"], search: ["Search", "M10.500 4a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM15.200 15.200 20.500 20.500"], mission: ["Mission", "M4 5h16v11H4zM9 20h6M12 16v4M8 12l2.500-3 2 2L16 8"], office: ["Office", "M4 20V8h16v12M4 12h16M9 8V4h6v4M9 16h6"], lights: ["Lights", "M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-.700.700-1 1.500-1 2H9c0-.500-.300-1.300-1-2z"], media: ["Media", "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 16a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"], protocols: ["Protocols", "M13 3 5 14h6l-1 7 8-11h-6z"], history: ["History", "M12 7v5l3 2M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4"], settings: ["Settings", "M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5"] };
 for (const [k, [n, d]] of Object.entries(I)) { const b = el("button"); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`; b.append(n); b.id = "n-" + k; b.onclick = () => go(k); $("rail").append(b); }
 { const b = el("button", null, "end"); b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM13 13h7v7h-7z"/></svg>'; b.append("Mini"); b.onclick = () => act("/app/window", { do: "mini" }); $("rail").append(b); }
 const FRAME = { world: "/world?app=1", mission: "/mission?app=1", office: "/office?embed=1" }, frames = {};
@@ -126,7 +133,7 @@ function go(k) {
 
 /* ---------- live state */
 let seq = 0, miss = 0, song = ""; $("sng").hidden = false; $("sng").style.display = "none";
-const EV = { nav: e => go(e.screen), boot: () => boot(), alert: e => { cur === "home" || toast(e.alert, 10000); alerts(); }, note: e => toast({ title: e.text }, 7000), radio_stop: () => radioStop(), radio_next: () => tune(ri + 1) };
+const EV = { search: e => { go("search"); finder.ask(e); }, nav: e => go(e.screen), boot: () => boot(), alert: e => { cur === "home" || toast(e.alert, 10000); alerts(); }, note: e => toast({ title: e.text }, 7000), radio_stop: () => radioStop(), radio_next: () => tune(ri + 1) };
 async function poll() {
   try {
     const d = await get("/app/state?since=" + seq); miss = 0; $("off").hidden = true; const wasGame = game; state = d.state; level = d.level; game = d.game; seq = d.seq; $("n-settings").classList.toggle("new", !!d.update); if (d.song !== song) { song = d.song; $("sng").style.display = song ? "flex" : "none"; $("sngt").textContent = song; if (song) radioStop(); if (cur === "media") songs(); }
@@ -140,7 +147,7 @@ async function poll() {
 $("ston").onclick = async () => { $("ston").disabled = true; $("ston").textContent = "Starting"; try { await window.pywebview.api.start_jarvis(); } catch { $("ston").textContent = "Use Start-Jarvis.bat"; } };
 const talk = () => post("/app/talk").catch(fail); $("mic").onclick = $("sm").onclick = $("big").onclick = talk;
 $("cmd").onsubmit = e => { e.preventDefault(); const t = $("q").value.trim(); if (t) { post("/app/say", { text: t }).catch(fail); $("q").value = ""; } };
-addEventListener("keydown", e => { if (e.key === "F11") { e.preventDefault(); act("/app/window", { do: "fullscreen" }); } if (e.ctrlKey && e.key >= "1" && e.key <= "9") go(Object.keys(I)[e.key - 1]); if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); } });
+addEventListener("keydown", e => { if (e.key === "F11") { e.preventDefault(); act("/app/window", { do: "fullscreen" }); } if (e.ctrlKey && e.key >= "1" && e.key <= "9") go(["home", "world", "cameras", "mission", "office", "lights", "media", "protocols", "history"][e.key - 1]); if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); $("q").focus(); } });
 addEventListener("message", e => { if (e.origin !== location.origin) return; const m = e.data || {}; if (m.radio) { list = m.radio; tune(m.i || 0); } if (m.key) go(m.key); if (m.toast) toast({ title: m.toast }, 4000); });
 document.addEventListener("visibilitychange", () => { for (const f in frames) hush(f); if (!document.hidden) poll(); });
 
@@ -148,6 +155,8 @@ document.addEventListener("visibilitychange", () => { for (const f in frames) hu
 const big = new Reactor($("big")), sm = new Reactor($("sm")), bc = new Reactor($("bc")); let fr = 0;
 (function loop(t) { requestAnimationFrame(loop); if (document.hidden || (game && fr++ % 40)) return; if (booting) return bc.draw(t, "thinking", .2); if (cur === "home") big.draw(t, state, level); sm.draw(t, state, level); })(0);
 function gauge(cv, v, hot) { const g = cv.getContext("2d"), c = v > (hot || 85) ? "255,165,61" : "95,225,255", a0 = Math.PI * .75; g.clearRect(0, 0, 148, 148); g.lineWidth = 9; g.strokeStyle = "rgba(95,225,255,.13)"; g.beginPath(); g.arc(74, 74, 60, a0, a0 + Math.PI * 1.5); g.stroke(); g.strokeStyle = `rgb(${c})`; g.shadowColor = `rgb(${c})`; g.shadowBlur = 12; g.beginPath(); g.arc(74, 74, 60, a0, a0 + Math.PI * 1.5 * Math.min(1, v / 100)); g.stroke(); g.shadowBlur = 0; g.lineWidth = 2; for (let i = 0; i <= 20; i++) { const a = a0 + Math.PI * 1.5 * i / 20; g.strokeStyle = `rgba(${c},${i * 5 <= v ? .8 : .22})`; g.beginPath(); g.moveTo(74 + Math.cos(a) * 46, 74 + Math.sin(a) * 46); g.lineTo(74 + Math.cos(a) * 51, 74 + Math.sin(a) * 51); g.stroke(); } }
+
+const finder = searchScreen({ toast, fly: p => post("/app/world", { point: p }).then(() => go("world")) }); ENTER.search = () => finder.focus();
 
 /* ---------- home */
 const G = {}; for (const [k, n] of [["cpu", "Processor"], ["ram", "Memory"], ["gpu", "Graphics card"]]) { const d = el("div", null, "g"), c = el("canvas"), t = el("div"); c.width = c.height = 148; const b = el("b", "–"), s = el("small", n); t.append(b, s); d.append(c, t); $("gau").append(d); G[k] = { c, b, s, n, v: 0 }; }

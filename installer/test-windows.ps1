@@ -69,6 +69,14 @@ Check 'nine scenes, one with a song' ($s.Count -eq 9 -and @($s | Where-Object so
 $enc = & "$dir\venv\Scripts\python.exe" -c "import sys,io; sys.path.insert(0, r'$dir\jarvis'); import av,songs; c=av.open(r'$snd'); r=av.AudioResampler(format='flt', layout='stereo', rate=44100); print(sum(x.to_ndarray().size//2 for f in c.decode(c.streams.audio[0]) for x in r.resample(f)))"
 Check "the player reads music on this PC ($enc samples)" ([int]$enc -gt 100000)
 
+'== search screen'
+$pic = "$env:TEMP\test picture.png"; Add-Type -AssemblyName System.Drawing; $b = New-Object System.Drawing.Bitmap 320, 200; $b.Save($pic); $b.Dispose()
+$r = (Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:8766/app/search-image?name=test.png' -Method Post -ContentType 'application/octet-stream' -InFile $pic).Content; "answer: $r"
+Check 'a picture is read' ($r -match '320 x 200')
+$r = & "$dir\venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$dir\jarvis'); import search,web; web.open_url=lambda u: print('opens',u); f=open(r'$pic','rb'); d=f.read(); f.seek(0); i=search.picture(f,len(d),'t.png')['id']; print(search.reverse({'id':i,'site':'tineye'})['ok'])"; "answer: $r"
+$c = powershell -NoProfile -STA -Command 'Add-Type -AssemblyName System.Windows.Forms; $i = [System.Windows.Forms.Clipboard]::GetImage(); "$($i.Width) x $($i.Height)"'
+Check "the picture is on the clipboard ($c)" ($c -eq '320 x 200')
+
 '== talk key'
 function Post([string]$u, $body) { return (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766$u" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) -TimeoutSec 120).Content }
 function Press([string]$k) { & "$dir\venv\Scripts\python.exe" -c "import keyboard,time,sys; keyboard.press(sys.argv[1]); time.sleep(.1); keyboard.release(sys.argv[1]); time.sleep(.5)" $k }

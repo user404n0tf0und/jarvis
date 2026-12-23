@@ -862,6 +862,9 @@ class Control(BaseHTTPRequestHandler):
         if self._own() and p == "/app/song-file" and kind == "application/octet-stream":
             import appapi
             return appapi.song_file(self)
+        if self._own() and p == "/app/search-image" and kind == "application/octet-stream":
+            import appapi
+            return appapi.search_image(self)
         if not self._own() or not kind.startswith("application/json"):
             return self._json({"error": "not allowed"}, 403)
         if p.startswith("/app/"):

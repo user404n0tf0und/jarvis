@@ -10,12 +10,12 @@ d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 KEYS = [
     ("groq", "Groq", "https://console.groq.com/keys", "NEEDED, free. Understands and answers you", r"gsk_\w{30,}"),
     ("anthropic", "Claude API", "https://platform.claude.com/settings/keys", "optional, paid. Smarter commands", r"sk-ant-.{20,}"),
-    ("gemini", "Google Gemini", "https://aistudio.google.com/apikey", "optional. Designs and checks builds", r".{30,}"),
+    ("gemini", "Google Gemini", "https://aistudio.google.com/apikey", "optional. Builds, and says what is in a picture", r".{30,}"),
     ("openrouter", "OpenRouter", "https://openrouter.ai/keys", "optional. Backup brain", r"sk-or-.{20,}"),
     ("nvidia", "NVIDIA", "https://build.nvidia.com", "optional. Backup brain", r"nvapi-.{20,}"),
     ("spotify_client_id", "Spotify Client ID", "https://developer.spotify.com/dashboard", "optional. Music control, needs Premium", r"[0-9a-fA-F]{32}"),
     ("cloudflare", "Cloudflare Radar", "https://dash.cloudflare.com/profile/api-tokens", "optional. DDoS lines on the globe", r".{30,}"),
-    ("virustotal", "VirusTotal", "https://www.virustotal.com/gui/my-apikey", "optional, free. Checks links for viruses", r"[0-9a-fA-F]{64}"),
+    ("virustotal", "VirusTotal", "https://www.virustotal.com/gui/my-apikey", "optional, free. Checks links and files for viruses", r"[0-9a-fA-F]{64}"),
 ]
 print()
 for key, name, where, what, rx in KEYS:

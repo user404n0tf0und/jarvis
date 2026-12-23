@@ -91,6 +91,18 @@ The cameras grow by themselves. While the camera layer is on, JARVIS collects th
 
 Conflict zones and country risk are lists written by the makers of OSIRIS, not live facts. World events and malware servers come from automatic feeds, and those get things wrong now and then.
 
+## The Search screen
+
+Open **Search** in the app, or say "Open search".
+
+- **Everything:** your own files, Wikipedia, GitHub, Stack Overflow, papers and books. Paste a link and you hear if it's safe, and see how the site looked years ago. "Search everywhere for raspberry pi"
+- **Picture:** drop one in. Find copies of it with TinEye or Google, ask what it is or which landmark is in it (needs a Gemini key), see what is hidden in the file, and save a clean copy without that. "Reverse image search"
+- **File check:** drop in a download. JARVIS sends its fingerprint to VirusTotal, not the file itself (needs a VirusTotal key).
+- **Username:** "Is the username page404 free?" Free or taken on 11 sites.
+- **Password leak:** "Has my password been leaked?" Type it on the screen. Your password never leaves the page.
+
+There is no face search and nothing that looks people up. That is on purpose.
+
 ## World radio
 
 - "Radio from Tokyo", "Next station", "Radio off", or click a purple dot on the globe.
