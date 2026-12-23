@@ -78,7 +78,7 @@ export function open({ ML, r, route, get, paused, onclose }) {
   function set(m) {
     if (m === "route" && !R?.b) return; if (m === mode && !s.ground) return;
     if (s.ground || dead || m === "live") { const k = guess(); Object.assign(s, { lon: k[0], lat: k[1], alt: k[2], kt: obs.kt, hd: obs.hd, vs: obs.vs, roll: 0, ground: !!obs.ground }); clock = Date.now(); }
-    s.touch = null; s.stall = dead = false; s.leg = s.top = null; s.cruise = obs.kt; s.nose = m === "hand" ? Math.atan2(s.vs / 60 * FT, Math.max(60, s.kt) * KT) / D : null; mode = m; if (m === "live") speed = 1;
+    s.touch = null; s.stall = dead = false; s.leg = s.top = null; s.cruise = obs.kt; s.nose = m === "hand" ? Math.atan2(s.vs / 60 * FT, Math.max(60, s.kt) * KT) / D : null; mode = m; if (m === "live") { speed = 1; seen = Date.now(); wait = 1e4; fetchPlane(); }
     if (m === "hand") tell("You have control"); if (m === "route") tell(`Jarvis flies you to ${R.b.city}`);
   }
   function paint() {
@@ -118,11 +118,12 @@ export function open({ ML, r, route, get, paused, onclose }) {
 
   /* live position: fly on from the last report and slide towards the next, never jump */
   const guess = () => { const t = clamp(Date.now() / 1000 - obs.t, 0, 90), p = go([obs.lon, obs.lat], obs.hd, obs.ground ? 0 : obs.kt * KT * t); return [p[0], p[1], Math.max(0, obs.alt + obs.vs / 60 * Math.min(t, 40))]; };
+  let dead0 = false, poll, wait = 1e4;      // ask less often when there is no answer, and leave when the plane is gone for good
   async function fetchPlane() {
-    if (dead0 || document.hidden || paused()) return; const d = await get("/world/plane?hex=" + r.id).catch(() => null);
-    if (d?.lat != null) { obs = d; seen = Date.now(); gone = false; if (d.type && !r.x) r.x = d.type; } else if (Date.now() - seen > 90e3 && mode === "live" && !gone) { gone = true; tell("No fresh signal from this plane, flying on from the last one", 7000); }
+    clearTimeout(poll); if (dead0) return; poll = setTimeout(fetchPlane, wait); if (document.hidden || paused() || mode !== "live") return; const d = await get("/world/plane?hex=" + r.id).catch(() => null);
+    if (d?.lat != null) { obs = d; seen = Date.now(); gone = false; wait = 1e4; if (d.type && !r.x) r.x = d.type; } else { wait = Math.min(wait * 1.6, 3e5); if (Date.now() - seen > 15 * 6e4) return end(); } if (Date.now() - seen > 90e3 && !gone) { gone = true; tell("No fresh signal from this plane, flying on from the last one", 7000); }
   }
-  let dead0 = false; const poll = setInterval(fetchPlane, 8000); fetchPlane();
+  fetchPlane();
   function liveStep(dt) {
     const g = guess(), off = dist([s.lon, s.lat], g); if (off > 9000) [s.lon, s.lat, s.alt] = g;
     const k = Math.min(1, dt * .3), before = s.hd; s.kt += (obs.kt - s.kt) * k; s.hd = (s.hd + clamp(turn(s.hd, obs.hd), -3 * dt, 3 * dt) + 360) % 360; s.turn = turn(before, s.hd) / Math.max(dt, .001);
@@ -176,7 +177,7 @@ export function open({ ML, r, route, get, paused, onclose }) {
   }
   const down = e => { if (e.target.closest?.("input,textarea")) return; if (e.key === "Escape") { e.stopImmediatePropagation(); return end(); } if (!/^(Arrow|Key[WS])/.test(e.code) || e.ctrlKey || e.altKey) return; e.preventDefault(); if (mode !== "hand" && e.code.startsWith("Arrow")) { set("hand"); paint(); } keys[e.code] = true; }, up = e => delete keys[e.code], blur = () => { for (const k in keys) delete keys[k]; };
   addEventListener("keydown", down, true); addEventListener("keyup", up, true); addEventListener("blur", blur); let drag = null; hud.onpointerdown = e => { drag = [e.clientX, e.clientY, ...look]; hud.setPointerCapture(e.pointerId); }; hud.onpointermove = e => { if (drag) look = [clamp(drag[2] - (e.clientX - drag[0]) * .12, -110, 110), clamp(drag[3] + (e.clientY - drag[1]) * .1, -60, 35)]; }; hud.onpointerup = () => drag = null;
-  function end() { if (dead0) return; dead0 = true; live = null; cancelAnimationFrame(id); clearInterval(poll); clearTimeout(sayT); removeEventListener("keydown", down, true); removeEventListener("keyup", up, true); removeEventListener("blur", blur); removeEventListener("resize", size); map.remove(); box.remove(); onclose?.(); }
+  function end() { if (dead0) return; dead0 = true; live = null; cancelAnimationFrame(id); clearTimeout(poll); clearTimeout(sayT); removeEventListener("keydown", down, true); removeEventListener("keyup", up, true); removeEventListener("blur", blur); removeEventListener("resize", size); map.remove(); box.remove(); onclose?.(); }
   live = { end, route: adopt, s, map, set: m => { set(m); paint(); }, speed: v => { speed = v; paint(); }, look: v => look = v, day: v => { real = !v; light = -9; } }; adopt(R); id = requestAnimationFrame(frame); return live;
 }
 const FOV = 50;

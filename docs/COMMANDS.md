@@ -59,3 +59,9 @@ In the cockpit you see real satellite pictures and real mountains, with the ligh
 - **Hands on** is for you: arrows steer (down pulls the nose up), W is more speed, S is less. Leaves out weather, flaps and traffic, so don't use it for a pilot licence.
 
 Not every flight has a known destination, private and military flights mostly don't.
+
+## World radio
+
+- "Radio from Tokyo", "Next station", "Radio off", or click a purple dot on the globe.
+
+Jarvis tries the stations in the area you look at and hides the ones that are off the air for two days. Some stations only broadcast inside their own country, those disappear too.

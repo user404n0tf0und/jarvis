@@ -161,6 +161,9 @@ const PT = (lon, lat, p) => ({ type: "Feature", properties: p, geometry: { type:
 
 /* ---------- map */
 const font = ["Noto Sans Regular"], OMT = "omt";
+// Town names come from OpenStreetMap, and now and then somebody renames one for a laugh. Names without a capital, or a whole country as a town, get checked.
+const NAME = ["coalesce", ["get", "name:en"], ["get", "name"], ""], LOW = [..."abcdefghijklmnopqrstuvwxyz"], LANDS = (() => { const n = new Intl.DisplayNames("en", { type: "region", fallback: "none" }), o = []; for (const a of LOW) for (const b of LOW) { const x = n.of((a + b).toUpperCase()); if (x) o.push(x); } return o; })();
+const ODD = ["any", ["in", ["slice", NAME, 0, 1], ["literal", LOW]], ["in", NAME, ["literal", LANDS]]];
 const map = new ML.Map({
   container: "map", center: [4.5, 30], zoom: 1.1, maxPitch: 75, attributionControl: { compact: true }, canvasContextAttributes: { antialias: true },
   style: {
@@ -177,11 +180,19 @@ const map = new ML.Map({
       { id: "road", type: "line", source: OMT, "source-layer": "transportation", minzoom: 9, filter: ["match", ["get", "class"], ["motorway", "trunk", "primary", "secondary"], true, false], paint: { "line-color": "#5fe1ff", "line-opacity": ["interpolate", ["linear"], ["zoom"], 9, .15, 13, .5], "line-width": ["interpolate", ["linear"], ["zoom"], 9, .6, 16, 2.5] } },
       { id: "bld", type: "fill-extrusion", source: OMT, "source-layer": "building", minzoom: 13.5, paint: { "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 5], 0, "#0d5b80", 60, "#3cc3ee", 200, "#c9f5ff"], "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 13.5, 0, 15, ["coalesce", ["get", "render_height"], 5]], "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0], "fill-extrusion-opacity": .5 } },
       { id: "country", type: "symbol", source: OMT, "source-layer": "place", maxzoom: 6, filter: ["all", ["==", ["get", "class"], "country"], ["<=", ["coalesce", ["get", "rank"], 9], 3]], layout: { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": font, "text-size": 12 }, paint: { "text-color": "#a8dff0", "text-halo-color": "#02131f", "text-halo-width": 1.2 } },
-      { id: "city", type: "symbol", source: OMT, "source-layer": "place", minzoom: 4, filter: ["match", ["get", "class"], ["city", "town"], true, false], layout: { "text-field": ["coalesce", ["get", "name:en"], ["get", "name"]], "text-font": font, "text-size": 13 }, paint: { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.4 } },
+      { id: "city", type: "symbol", source: OMT, "source-layer": "place", minzoom: 4, filter: ["match", ["get", "class"], ["city", "town"], true, false], layout: { "text-field": ["case", ODD, "", NAME], "text-font": font, "text-size": 13 }, paint: { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.4 } },
     ],
   },
 });
 window.jmap = map;
+const fixed = new Map();
+setInterval(() => {
+  if (document.hidden || paused || CP.isOpen() || map.getZoom() < 4 || !map.getSource("fix")) return;
+  for (const f of map.querySourceFeatures(OMT, { sourceLayer: "place", filter: ["match", ["get", "class"], ["city", "town"], true, false] })) {
+    const n = f.properties["name:en"] || f.properties.name || ""; if (!n || !(LOW.includes(n[0]) || LANDS.includes(n))) continue; const c = f.geometry.coordinates, k = n + c[0].toFixed(1) + c[1].toFixed(1); if (fixed.has(k) || fixed.size > 300) continue; fixed.set(k, null);
+    get(`/world/town?lat=${c[1].toFixed(4)}&lon=${c[0].toFixed(4)}&name=${encodeURIComponent(n)}`).then(d => { if (d.name) { fixed.set(k, PT(c[0], c[1], { t: d.name })); put("fix", [...fixed.values()].filter(Boolean)); } }).catch(() => fixed.delete(k));
+  }
+}, 2500);
 const mapReady = new Promise(r => { map.on("load", r); map.on("style.load", () => setTimeout(r, 2500)); });
 let tileErr = 0; map.on("error", e => { if (/Failed to fetch|NetworkError/i.test(e.error?.message || "") && ++tileErr === 8) toast("Map tiles aren't loading. Is your internet up?"); });
 
@@ -334,7 +345,7 @@ async function load(k) {
       if (k === "flights") { raw[k] = d.items.map(a => ({ id: a[0], tag: a[1], lon: a[2], lat: a[3], alt: a[4], kt: a[5], hd: a[6], x: a[7], t: a[8] || Date.now() / 1000, vs: a[9] || 0, src: d.src })); drawMoving(k); note.textContent = d.note || ""; }
       if (k === "ships") { const t = Date.now() / 1000; raw[k] = d.items.map(a => ({ id: a[0], tag: a[1], lon: a[2], lat: a[3], kt: a[4], hd: a[5], type: a[6], x: a[7], t, src: d.src })); drawMoving(k); note.textContent = "Ships: Baltic Sea only"; }
       if (k === "cams") put(k, d.items.map(a => PT(a[2], a[3], { id: a[0], t: a[1], v: a[4] ? 1 : 0 })));
-      if (k === "radio") { raw[k] = d.items; put(k, d.items.map((s, i) => PT(s.lon, s.lat, { id: i, t: s.name }))); }
+      if (k === "radio") { raw[k] = d.items; drawRadio(); setTimeout(tryAir, 500); }
       if (k === "quakes") put(k, d.items.map(a => PT(a[0], a[1], { m: a[2], t: a[3], at: a[4] })));
       if (k === "iss" && d.lat != null) put(k, [PT(d.lon, d.lat, { alt: d.alt, vel: d.vel })]);
       if (k === "attacks") { raw[k] = d; arcs(d.items); }
@@ -401,15 +412,23 @@ function cockpit() {
 }
 
 /* ---------- radio */
+const drawRadio = () => { const l = (raw.radio || []).map((s, i) => [s, i]).filter(x => !x[0].off); put("radio", l.map(([s, i]) => PT(s.lon, s.lat, { id: i, t: s.name }))); count("radio", l.length.toLocaleString("en")); };
+let airT, airing = false;      // when you look at a region, try the stations there and drop the ones that are off the air
+map.on("moveend", () => { clearTimeout(airT); airT = setTimeout(tryAir, 900); });
+async function tryAir() {
+  if (!on.radio || airing || document.hidden || paused || cp || map.getZoom() < 5 || !raw.radio?.length) return; const b = map.getBounds(), c = map.getCenter();
+  const l = raw.radio.filter(s => s.ok == null && b.contains([s.lon, s.lat])).sort((x, y) => km([x.lon, x.lat], [c.lng, c.lat]) - km([y.lon, y.lat], [c.lng, c.lat])).slice(0, 30); if (!l.length) return; airing = true;
+  try { const d = await get("/world/radio/check?ids=" + l.map(s => s.id).join(",")); for (const s of l) { s.ok = d.ok[s.id] ?? -1; if (s.ok === 0) s.off = true; if (s.ok === 2) s.hls = true; } drawRadio(); if (l.length === 30) airT = setTimeout(tryAir, 1500); } catch {} finally { airing = false; }
+}
 const au = new Audio(); let list = [], li = 0, rh; au.volume = .8;
-function tune(i) {
+function tune(i, how = 0) {      // how: 0 through Jarvis, 1 straight from the station
   if (!list.length) return; if (APP) return parent.postMessage({ radio: list, i }, location.origin); li = (i + list.length) % list.length; const s = list[li]; rh?.destroy(); rh = null; unfold($("rad")); $("rad").classList.remove("on"); $("rN").textContent = s.name; $("rS").textContent = "Tuning in";
-  if (s.hls && window.Hls?.isSupported()) { rh = new Hls(); rh.on(Hls.Events.ERROR, (_, d) => d.fatal && dead()); rh.loadSource(s.url); rh.attachMedia(au); } else au.src = s.url;
+  const own = "/world/radio/play?id=" + encodeURIComponent(s.id); s.how = how; if (s.hls && !how && window.Hls?.isSupported()) { rh = new Hls(); rh.on(Hls.Events.ERROR, (_, d) => d.fatal && dead()); rh.loadSource(own); rh.attachMedia(au); } else au.src = how ? s.url : own;
   tries.t = setTimeout(() => $("rad").classList.contains("on") || dead(), 12000);
   au.play().catch(e => { if (e.name === "NotAllowedError") { clearTimeout(tries.t); $("rS").textContent = "Click anywhere to start the sound"; addEventListener("pointerdown", () => au.play().catch(() => {}), { once: true }); } });
 }
 const tries = { n: 0, t: 0 };
-function dead() { clearTimeout(tries.t); if ($("rad").hidden) return; if (++tries.n < 5) tune(li + 1); else { $("rS").textContent = "None of these stations answer"; tries.n = 0; } }
+function dead() { clearTimeout(tries.t); if ($("rad").hidden) return; if (!list[li].how) return tune(li, 1); if (++tries.n < 8 && tries.n < list.length) tune(li + 1); else { $("rS").textContent = "None of these stations answer"; tries.n = 0; } }
 au.onplaying = () => { clearTimeout(tries.t); tries.n = 0; $("rad").classList.add("on"); const s = list[li]; $("rS").textContent = [s.place, s.tags.split(",")[0]].filter(Boolean).join(", "); };
 au.onerror = () => { if (!rh && au.getAttribute("src")) { clearTimeout(tries.t); tries.t = setTimeout(dead, 300); } };
 function stopRadio() { clearTimeout(tries.t); rh?.destroy(); rh = null; au.pause(); au.removeAttribute("src"); $("rad").hidden = true; }
@@ -500,7 +519,7 @@ map.setSky({ "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, .65, 5
 icon("plane", "#c8f5ff", "M12 1.5c.9 0 1.5 1.3 1.5 3v4.2l8 5v2l-8-2.6v5l2.6 2v1.6L12 20.500l-4.100 1.200v-1.600l2.600-2v-5l-8 2.600v-2l8-5V4.500c0-1.700.600-3 1.500-3z");
 icon("ship", "#53f0bd", "M12 2l4.500 6v13h-9V8z");
 icon("cam", "#ffe08a", "M12 3l9 9-9 9-9-9z", 26); icon("camv", "#ffe08a", "M12 3l9 9-9 9-9-9zM12 6.500L6.500 12 12 17.500 17.500 12z", 26); icon("iss", "#ffffff", "M2 5h5v14H2zM17 5h5v14h-5zM9 9h6v6H9zM7 11h10v2H7z", 60);
-for (const s of ["night", "cables", "arcs", "pulse", "quakes", "trip", "radio", "cams", "ships", "flights", "iss"]) map.addSource(s, { type: "geojson", data: FC([]), ...(s === "cams" ? { cluster: true, clusterMaxZoom: 11, clusterRadius: 38 } : {}) });
+for (const s of ["night", "cables", "arcs", "pulse", "quakes", "trip", "fix", "radio", "cams", "ships", "flights", "iss"]) map.addSource(s, { type: "geojson", data: FC([]), ...(s === "cams" ? { cluster: true, clusterMaxZoom: 11, clusterRadius: 38 } : {}) });
 const add = (k, id, o) => { map.addLayer({ id, source: k === "attacks" ? id : k, ...o, layout: { visibility: "none", ...o.layout } }); (LY[k].ids ||= []).push(id); };
 const text = { "text-font": font, "text-size": 11, "text-offset": [0, 1.4], "text-anchor": "top" }, tp = { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.2 };
 add("night", "night", { type: "fill", paint: { "fill-color": "#01040c", "fill-opacity": ["interpolate", ["linear"], ["zoom"], 3, .5, 7, 0] } });
@@ -508,6 +527,7 @@ add("cables", "cables", { type: "line", paint: { "line-color": "#3f9fff", "line-
 add("attacks", "arcs", { type: "line", paint: { "line-color": "#ff6a4d", "line-opacity": .5, "line-width": ["interpolate", ["linear"], ["get", "v"], 0, .8, 10, 4] } });
 add("attacks", "pulse", { type: "circle", paint: { "circle-color": "#ffe3c2", "circle-radius": 3, "circle-stroke-color": "#ff6a4d", "circle-stroke-width": 3, "circle-stroke-opacity": .5 } });
 add("quakes", "quakes", { type: "circle", paint: { "circle-color": "#ffa53d", "circle-opacity": .3, "circle-stroke-color": "#ffa53d", "circle-stroke-width": 1.5, "circle-radius": ["interpolate", ["exponential", 1.7], ["get", "m"], 2.5, 3, 7, 32] } });
+map.addLayer({ id: "fix", type: "symbol", source: "fix", minzoom: 4, layout: { "text-field": ["get", "t"], "text-font": font, "text-size": 13 }, paint: { "text-color": "#dff8ff", "text-halo-color": "#02131f", "text-halo-width": 1.4 } });
 map.addLayer({ id: "tripL", type: "line", source: "trip", filter: ["==", ["geometry-type"], "LineString"], layout: { "line-cap": "round", "line-join": "round" }, paint: { "line-color": ["match", ["get", "k"], "next", "#ff9de8", "#5fe1ff"], "line-width": ["match", ["get", "k"], "guess", 1.4, 2.6], "line-opacity": ["match", ["get", "k"], "guess", .5, .95] } });
 map.setPaintProperty("tripL", "line-dasharray", ["match", ["get", "k"], "next", ["literal", [2, 2.4]], "guess", ["literal", [1, 3]], ["literal", [1, 0]]]);
 map.addLayer({ id: "tripP", type: "circle", source: "trip", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-color": "#02131f", "circle-radius": 5, "circle-stroke-color": "#ff9de8", "circle-stroke-width": 2.5 } });
@@ -520,7 +540,7 @@ for (const [k, i] of [["ships", "ship"], ["flights", "plane"]]) add(k, k, { type
 add("iss", "iss", { type: "symbol", layout: { "icon-image": "iss", "icon-allow-overlap": true, "text-field": "ISS", ...text }, paint: tp });
 for (const k in LY) LY[k].b.setAttribute("aria-pressed", !!on[k]);
 const click = { cams: p => pick(p.id), camsC: (p, e) => { orbit = false; move({ center: e.lngLat.toArray(), zoom: map.getZoom() + 2.2 }, 700); }, flights: p => flightInfo(p.id), ships: p => { dropTrip(); const r = raw.ships.find(x => String(x.id) === p.id); if (r) info(r.tag || "MMSI " + r.id, SHIP(r.type), [["Speed", r.kt + " kn"], ["Heading", Math.round(r.hd) + "°"], ["Destination", r.x], ["MMSI", r.id], ["Source", r.src]]); },
-  radio: p => { const s = raw.radio[p.id]; tries.n = 0; list = [s, ...raw.radio.filter(x => x !== s && km([x.lon, x.lat], [s.lon, s.lat]) < 60).slice(0, 15)]; tune(0); }, quakes: p => dropTrip() || info("Magnitude " + (+p.m).toFixed(1), p.t, [["Time", new Date(p.at * 1000).toLocaleString("en-GB")], ["Source", "USGS"]]), iss: p => dropTrip() || info("Space station", "", [["Altitude", Math.round(p.alt) + " km"], ["Speed", Math.round(p.vel).toLocaleString("en") + " km/h"]]) };
+  radio: p => { const s = raw.radio[p.id]; tries.n = 0; list = [s, ...raw.radio.filter(x => x !== s && !x.off && km([x.lon, x.lat], [s.lon, s.lat]) < 60).slice(0, 15)]; tune(0); }, quakes: p => dropTrip() || info("Magnitude " + (+p.m).toFixed(1), p.t, [["Time", new Date(p.at * 1000).toLocaleString("en-GB")], ["Source", "USGS"]]), iss: p => dropTrip() || info("Space station", "", [["Altitude", Math.round(p.alt) + " km"], ["Speed", Math.round(p.vel).toLocaleString("en") + " km/h"]]) };
 const order = ["cams", "flights", "ships", "iss", "radio", "camsC", "quakes"];
 map.on("click", e => { const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: order }); hit.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id)); if (hit[0]) click[hit[0].layer.id](hit[0].properties, e); });
 let wide = true;

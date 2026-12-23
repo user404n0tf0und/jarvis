@@ -14,6 +14,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 import httpx
+import radio as air
 from rapidfuzz import fuzz, process
 
 BASE = Path(__file__).resolve().parent.parent
@@ -622,6 +623,9 @@ _layer = {}
 _layer_locks = {}
 
 
+_said = {}
+
+
 def cached(key, ttl, fn):
     """One upstream call per ttl, however often the page asks. Keeps the last good answer when a feed is down."""
     lk = _layer_locks.setdefault(key, threading.Lock())
@@ -634,7 +638,10 @@ def cached(key, ttl, fn):
             _layer[key] = (time.time() + ttl, v)
             return v
         except Exception as e:
-            print(f"[world] {key}: {e}")
+            say = f"[world] {key}: {str(e).splitlines()[0][:160] if str(e) else type(e).__name__}"
+            if _said.get(key, ("", 0))[0] != say or time.time() - _said[key][1] > 1800:      # once is enough
+                _said[key] = (say, time.time())
+                print(say)
             v = {**(hit[1] if hit else {"items": []}), "error": str(e)[:120]}
             _layer[key] = (time.time() + min(ttl, 60), v)
             return v
@@ -698,11 +705,28 @@ def flights(lat, lon, zoom):
     return cached("fl:world", 30, world_)
 
 
+_rest = {}
+
+
 def plane(hx):
     """One plane, for the cockpit: fresher and more exact than the layer."""
-    r = http.get(f"https://api.adsb.lol/v2/hex/{hx}", timeout=8)
-    r.raise_for_status()
-    a = next((x for x in r.json().get("ac") or [] if "lat" in x), None)
+    a = None
+    for base in ("https://api.adsb.lol/v2/hex/", "https://opendata.adsb.fi/api/v2/hex/"):
+        until, pause = _rest.get(base, (0, 30))
+        if time.time() < until:
+            continue
+        try:
+            r = http.get(base + hx, timeout=8)
+        except httpx.HTTPError:
+            continue
+        if r.status_code != 200:            # asked too often: leave them alone, longer every time
+            _rest[base] = (time.time() + pause, min(pause * 2, 1800))
+            continue
+        _rest.pop(base, None)
+        d = r.json()
+        a = next((x for x in d.get("ac") or d.get("aircraft") or [] if "lat" in x), None)
+        if a:
+            break
     if not a:
         return {}
     ground = a.get("alt_baro") == "ground"
@@ -732,7 +756,7 @@ def _route_adsbdb(cs):
 
 def _route_adsblol(cs, lat, lon):
     r = http.post("https://api.adsb.lol/api/0/routeset", json={"planes": [{"callsign": cs, "lat": lat, "lng": lon}]}, timeout=8)
-    x = (r.json() or [{}])[0] if r.status_code in (200, 201) else {}
+    x = (r.json() or [{}])[0] if r.status_code in (200, 201) and r.content.strip() else {}
     ports = [{"city": a.get("location") or a.get("name", ""), "name": a.get("name", ""), "iata": a.get("iata", ""), "icao": a.get("icao", ""),
               "lat": float(a["lat"]), "lon": float(a["lon"]), "elev": a.get("alt_feet") or 0} for a in x.get("_airports") or []]
     legs = list(zip(ports, ports[1:]))          # some flights make a stop: take the leg the plane is on
@@ -847,7 +871,7 @@ def _radio_get(path, **params):
 
 def _station(s):
     return {"id": s["stationuuid"], "name": (s.get("name") or "").strip()[:60], "url": s.get("url_resolved") or s.get("url"),
-            "lat": s.get("geo_lat"), "lon": s.get("geo_long"), "tags": (s.get("tags") or "")[:60], "hls": bool(s.get("hls")),
+            "lat": s.get("geo_lat"), "lon": s.get("geo_long"), "tags": (s.get("tags") or "")[:60], "hls": bool(s.get("hls")) or air.known(s["stationuuid"]) == 2,
             "place": ", ".join(x for x in (s.get("state"), s.get("country")) if x)[:60]}
 
 
@@ -861,9 +885,32 @@ def stations_near(lat, lon, n=12):
     rows = [s for s in cached("radio", 6 * 3600, radio)["items"]]
     rows.sort(key=lambda s: dist_km(lat, lon, s["lat"], s["lon"]))
     # popular stations first within the same area (rows were sorted by clicks before; sort() is stable)
+    rows = [s for s in rows if air.known(s["id"]) != 0]
     near = [s for s in rows if dist_km(lat, lon, s["lat"], s["lon"]) < 60] or rows[:n]
     order = {s["id"]: i for i, s in enumerate(_layer["radio"][1]["items"])} if "radio" in _layer else {}
-    return sorted(near[:60], key=lambda s: order.get(s["id"], 9e9))[:n]
+    near = sorted(near[:60], key=lambda s: order.get(s["id"], 9e9))[:n + 8]
+    ok = air.check(near, 5)
+    # what works first, then the ones that were too slow to tell
+    return [{**s, "hls": ok[s["id"]] == 2} for s in near if ok.get(s["id"])][:n] or [s for s in near if s["id"] not in ok][:n]
+
+
+def station(sid):
+    return next((s for s in cached("radio", 6 * 3600, radio)["items"] if s["id"] == sid), None)
+
+
+# --- place names. The map is OpenStreetMap, where anybody can rename a town for fun. Names that look wrong are checked against GeoNames.
+_towns = None
+
+
+def town(lat, lon, name):
+    global _towns
+    if _towns is None:
+        _towns = [(p[0], p[1], p[2], p[5]) for p in json.loads((UI / "data" / "places.json").read_text(encoding="utf-8"))["places"]]
+    near = [(dist_km(lat, lon, p[1], p[2]), p) for p in _towns if abs(p[1] - lat) < 0.3 and abs(p[2] - lon) < 0.6]
+    if any(p[0].lower() == name.lower() and d < 25 for d, p in near):       # Luxembourg really is called Luxembourg
+        return name
+    near = [(p[3] / (1 + d) ** 2, p[0]) for d, p in near if d < 6]
+    return max(near)[1] if near else ""
 
 
 # --- ships: Fintraffic, the Baltic Sea only. There is no free worldwide AIS feed left (aisstream.io stopped on 31 Dec 2026).
@@ -1205,7 +1252,17 @@ def serve(h, p: str, assistant, last: dict):
     if act == "attacks":
         return h._json(cached("attacks", 600, outages_and_attacks))
     if act == "radio":
-        return h._json(cached("radio", 6 * 3600, radio))
+        d = cached("radio", 6 * 3600, radio)
+        return h._json({**d, "items": [s for s in d["items"] if air.known(s["id"]) != 0]})
+    if act == "radio/play":
+        return air.play(h, station(q.get("id", "")))
+    if act == "radio/part":
+        return air.part(h, q.get("u", ""), q.get("k", ""))
+    if act == "radio/check":
+        ids = set(q.get("ids", "").split(",")[:40])
+        return h._json({"ok": air.check([s for s in cached("radio", 6 * 3600, radio)["items"] if s["id"] in ids])})
+    if act == "town":
+        return h._json({"name": town(lat, lon, q.get("name", "")[:80])})
     if act == "stations":
         return h._json({"stations": stations_near(lat, lon)})
     if act == "route":
