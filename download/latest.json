@@ -1,12 +1,11 @@
 {
-  "version": "1.5.0",
-  "sha256": "be064f33ece3953d565e04eaf7fb0e4289d6408d5cd3c7d666c89087e604d0eb",
-  "date": "2026-12-23",
+  "version": "1.5.1",
+  "sha256": "aa7910376fd47b9f4912b609c64898faa90a89406000079b4fe536d6251853c9",
+  "date": "2026-12-24",
   "notes": [
-    "New Search screen: one bar for your files, Wikipedia, GitHub, papers, books and the web",
-    "Drop in a picture: find copies of it, ask what it is or where it is, and save a clean copy without hidden data",
-    "Check a download for viruses without uploading it",
-    "See if a username is still free on 11 sites",
-    "Check if a password has leaked, without it leaving your PC"
+    "Camera wall: every camera has a remove button, also the offline ones",
+    "Room for 25 cameras instead of 6. Add the same place again for the next camera there",
+    "Full screen for one camera or the whole wall",
+    "Cameras in London that show an offline card are skipped"
   ]
 }

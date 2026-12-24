@@ -1,5 +1,12 @@
 # What is new
 
+## 1.5.1, 2026-12-24
+
+- Camera wall: every camera has a remove button, also the offline ones
+- Room for 25 cameras instead of 6. Add the same place again for the next camera there
+- Full screen for one camera or the whole wall
+- Cameras in London that show an offline card are skipped
+
 ## 1.5.0, 2026-12-23
 
 - New Search screen: one bar for your files, Wikipedia, GitHub, papers, books and the web
