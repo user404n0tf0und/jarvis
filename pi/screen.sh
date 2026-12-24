@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Sets up a 3.5 inch screen that sits on the GPIO pins, and shows the JARVIS face on it.
+# Sets up a 3.5 inch screen that sits on the GPIO pins, and shows what the camera sees on it, like a mirror.
 #   ... | bash            install
-#   ... | bash -s 90      install, turned the other way up (0, 90, 180 or 270)
+#   ... | bash -s 0       install standing up (0 or 180), lying down is 270 or 90
 #   ... | bash -s off     remove it again
 # It uses the driver that is already in Raspberry Pi OS. Safe to run again.
 set -euo pipefail
@@ -20,27 +20,29 @@ main() {
   sudo sed -i '/^# JARVIS screen, start$/,/^# JARVIS screen, end$/d' "$conf"
   if [ "$want" = off ]; then
     sudo systemctl disable --now jarvis-face 2>/dev/null || true
-    sudo rm -f /etc/systemd/system/jarvis-face.service
+    sudo rm -f /etc/systemd/system/jarvis-face.service /usr/local/bin/jarvis-eye
     say "The screen is removed. Restart the Pi with: sudo reboot"
     return
   fi
 
   say "Installing what the screen needs"
   sudo apt-get update -qq
-  sudo apt-get install -y -qq python3-pil python3-numpy fonts-dejavu-core fonts-dejavu-extra >/dev/null || stop "The download failed. Is the Pi online?"
+  sudo apt-get install -y -qq ffmpeg python3-pil python3-numpy fonts-dejavu-core fonts-dejavu-extra >/dev/null || stop "The download failed. Is the Pi online?"
   sudo install -d /opt/jarvis-eye
-  TMP=$(mktemp)
-  trap 'rm -f "$TMP"' EXIT
-  curl -fsSL --retry 3 -o "$TMP" "$RAW/face.py" || stop "The download failed. Run this again."
-  python3 -m py_compile "$TMP" || stop "The download is damaged. Run this again."
-  sudo install -m 755 "$TMP" /opt/jarvis-eye/face.py
+  TMP=$(mktemp -d)
+  trap 'rm -rf "$TMP"' EXIT
+  curl -fsSL --retry 3 -o "$TMP/face.py" "$RAW/face.py" -o "$TMP/jarvis-eye" "$RAW/jarvis-eye" || stop "The download failed. Run this again."
+  python3 -m py_compile "$TMP/face.py" && bash -n "$TMP/jarvis-eye" || stop "The download is damaged. Run this again."
+  sudo install -m 755 "$TMP/face.py" /opt/jarvis-eye/face.py
+  sudo install -m 755 "$TMP/jarvis-eye" /usr/local/bin/jarvis-eye
 
   # a new line first, in case the file doesn't end with one
-  printf '\n# JARVIS screen, start\n[all]\ndtparam=spi=on\ndtoverlay=piscreen,drm,speed=18000000,rotate=%s\n# JARVIS screen, end\n' "$want" | sudo tee -a "$conf" >/dev/null
+  printf '\n# JARVIS screen, start\n[all]\ndtparam=spi=on\ndtoverlay=piscreen,drm,speed=24000000,rotate=%s\n# JARVIS screen, end\n' "$want" | sudo tee -a "$conf" >/dev/null
 
   sudo tee /etc/systemd/system/jarvis-face.service >/dev/null <<UNIT
 [Unit]
 Description=JARVIS face on the small screen
+After=jarvis-eye.service
 
 [Service]
 User=$USER
@@ -59,8 +61,9 @@ UNIT
   sudo systemctl enable -q jarvis-face
 
   say "Done. The Pi restarts now, that closes this connection."
-  echo "In about a minute the screen shows the time and a reactor."
-  echo "Upside down? Run the same line again with:  bash -s 90"
+  echo "In about a minute you see yourself on the screen."
+  echo "Picture upside down? Log in again and type:  jarvis-eye camera"
+  echo "Everything upside down? Then it is:          jarvis-eye screen"
   sleep 3
   sudo reboot
 }

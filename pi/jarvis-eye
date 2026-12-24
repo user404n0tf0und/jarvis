@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Small settings for the eye of JARVIS.
+set -euo pipefail
+YML=/opt/jarvis-eye/mediamtx.yml FACE=/opt/jarvis-eye/face.json
+say() { printf '\033[1;36m%s\033[0m\n' "$*"; }
+face() {   # face <key> <value>
+  sudo python3 - "$FACE" "$1" "$2" <<'PY'
+import json, sys
+f, k, v = sys.argv[1:]
+try:
+    d = json.load(open(f))
+except (OSError, ValueError):
+    d = {}
+d[k] = (not d.get(k)) if v == "swap" else v
+json.dump(d, open(f, "w"))
+PY
+  sudo systemctl restart jarvis-face
+}
+case "${1:-}" in
+  camera)
+    if grep -q 'rpiCameraVFlip: true' "$YML"; then sudo sed -i '/rpiCamera[HV]Flip:/d' "$YML"
+    else sudo sed -i -e '/rpiCamera[HV]Flip:/d' -e 's/^    source: rpiCamera$/&\n    rpiCameraHFlip: true\n    rpiCameraVFlip: true/' "$YML"; fi
+    sudo systemctl restart jarvis-eye
+    say "The camera picture is turned around, here and in JARVIS." ;;
+  screen) face turned swap; say "The screen is turned around." ;;
+  selfie|clock) face show "$1"; say "The screen shows the $1 now." ;;
+  log) journalctl -u jarvis-eye -u jarvis-face -n "${2:-40}" --no-pager; sudo dmesg | grep -iE 'ili9486|piscreen|spi0' | tail -8 || true ;;
+  *) cat <<'T'
+jarvis-eye camera   the picture is upside down: turn it around
+jarvis-eye screen   the screen is upside down: turn it around
+jarvis-eye selfie   show what the camera sees
+jarvis-eye clock    show only the clock, the camera sleeps when nobody looks
+jarvis-eye log      what went wrong
+T
+  ;;
+esac

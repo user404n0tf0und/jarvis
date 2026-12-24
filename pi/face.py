@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""The little JARVIS screen on the Pi: time, date, and whether the camera is being watched. Draws straight on the display, no desktop needed."""
+"""The little JARVIS screen on the Pi: a mirror with a clock (what the camera sees), or only the clock. Draws straight on the display, no desktop needed."""
 import glob
+import json
 import math
 import os
+import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+CONF = Path(__file__).resolve().parent / "face.json"
 ICE, CYAN, DIM, GREEN, BG = (223, 248, 255), (95, 225, 255), (70, 110, 128), (83, 240, 189), (2, 7, 13)
 
 
@@ -97,6 +101,61 @@ def draw(w, h, now, eye, temp, spin):
     return im.resize((w, h), Image.LANCZOS)
 
 
+class Selfie(threading.Thread):
+    """What the camera sees, like a mirror. ffmpeg reads the stream of this same Pi, only the newest picture is kept."""
+
+    def __init__(self, w, h, url="rtsp://127.0.0.1:8554/cam", fps=10):
+        super().__init__(daemon=True)
+        self.w, self.h, self.pic, self.t, self.on, self.p, self.new = w, h, None, 0.0, True, None, threading.Event()
+        look = f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase:flags=fast_bilinear,crop={w}:{h},hflip"
+        self.cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-fflags", "nobuffer", "-flags", "low_delay", "-probesize", "32768", "-analyzeduration", "100000", "-rtsp_transport", "tcp",
+                    "-timeout", "5000000", "-threads", "1", "-i", url, "-an", "-vf", look, "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
+
+    def run(self):
+        size = self.w * self.h * 3
+        while self.on:
+            self.p = subprocess.Popen(self.cmd, stdout=subprocess.PIPE, bufsize=size)
+            while self.on:
+                b = self.p.stdout.read(size)
+                if len(b) < size:
+                    break
+                self.pic, self.t = b, time.time()
+                self.new.set()
+            self.p.kill()
+            self.p.wait()
+            if self.on:
+                time.sleep(3)
+
+    def stop(self):
+        self.on = False
+        if self.p:
+            self.p.kill()
+
+
+def over(im, now, temp):
+    """Clock and corners on top of the camera picture."""
+    d = ImageDraw.Draw(im)
+    w, h = im.size
+    big, small = font(30), font(15)
+    out = {"stroke_width": 2, "stroke_fill": BG}
+    d.text((16, 12), time.strftime("%H:%M", now), ICE, big, **out)
+    hot = temp is not None and temp >= 78
+    if hot:
+        d.text((w - 16, h - 14), f"{temp} °C", (255, 106, 77), small, "rs", **out)
+    d.ellipse([w - 26, 16, w - 16, 26], fill=(255, 106, 77) if now.tm_sec % 2 else (110, 50, 40))
+    for x, y, sx, sy in ((5, 5, 1, 1), (w - 6, 5, -1, 1), (5, h - 6, 1, -1), (w - 6, h - 6, -1, -1)):
+        d.line([(x + 22 * sx, y), (x, y), (x, y + 22 * sy)], fill=CYAN, width=2)
+    return im
+
+
+def settings():
+    try:
+        d = json.loads(CONF.read_text())
+        return d.get("show", "selfie"), bool(d.get("turned"))
+    except (OSError, ValueError, AttributeError):
+        return "selfie", False
+
+
 def main():
     s = None
     while not s:
@@ -106,14 +165,28 @@ def main():
             time.sleep(10)
     dev, w, h, bits, stride = s
     print(f"Drawing on {dev}, {w} x {h}, {bits} bits", flush=True)
-    spin = 0
+    show, turned = settings()
+    cam = Selfie(w, h) if show == "selfie" else None
+    if cam:
+        cam.start()
+    spin, temp, temp_t = 0, None, 0.0
     with open(dev, "r+b", buffering=0) as f:
         while True:
-            b = pack(draw(w, h, time.localtime(), watched(), heat(), spin), bits, stride)
+            t = time.time()
+            if t - temp_t > 5:
+                temp, temp_t = heat(), t
+            if cam and t - cam.t < 3:
+                cam.new.wait(1)
+                cam.new.clear()
+                im = over(Image.frombytes("RGB", (w, h), cam.pic), time.localtime(), temp)
+            else:
+                im = draw(w, h, time.localtime(), watched(), temp, spin)
+                spin = (spin + 12) % 360
+                time.sleep(1 - time.time() % 1)
+            if turned:
+                im = im.transpose(Image.ROTATE_180)
             f.seek(0)
-            f.write(b)
-            spin = (spin + 12) % 360
-            time.sleep(1 - time.time() % 1)
+            f.write(pack(im, bits, stride))
 
 
 if __name__ == "__main__":

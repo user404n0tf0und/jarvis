@@ -35,6 +35,8 @@ main() {
   sudo install -d /opt/jarvis-eye
   sudo install -m 755 "$TMP/mediamtx" /opt/jarvis-eye/mediamtx
 
+  local flip=
+  grep -q 'rpiCameraVFlip: true' /opt/jarvis-eye/mediamtx.yml 2>/dev/null && flip=yes
   # only for devices at home, and the camera is only on while something is watching
   sudo tee /opt/jarvis-eye/mediamtx.yml >/dev/null <<'YML'
 rtmp: false
@@ -58,6 +60,8 @@ paths:
     rpiCameraIDRPeriod: 30
     rpiCameraBitrate: 2000000
 YML
+
+  [ -z "$flip" ] || sudo sed -i 's/^    source: rpiCamera$/&\n    rpiCameraHFlip: true\n    rpiCameraVFlip: true/' /opt/jarvis-eye/mediamtx.yml
 
   sudo tee /etc/systemd/system/jarvis-eye.service >/dev/null <<UNIT
 [Unit]

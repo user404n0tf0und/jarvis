@@ -17,7 +17,7 @@ It ends with an address where you can see the picture. Put the camera near your 
 
 Settings, Hand control, **Use my hand as the mouse**. You see the picture with the points of your hand on it. Did you pick another hostname? Fill it in under Address of the camera.
 
-Is the picture upside down, or does the mouse go left when your hand goes right? Change **How the camera hangs**.
+Is the picture upside down (and did `jarvis-eye camera` on the Pi not fix it), or does the mouse go left when your hand goes right? Change **How the camera hangs**.
 
 ## 3. The gestures
 
@@ -35,11 +35,21 @@ Or say "Hand control on" and "Hand control off". After two minutes without a han
 
 ## A small screen on the Pi (optional)
 
-For the common 3.5 inch screens that sit on the GPIO pins (ILI9486, 480 x 320). It shows a clock, and whether something is looking through the camera. On the Pi:
+For the common 3.5 inch screens that sit on the GPIO pins (ILI9486, 480 x 320). It shows what the camera sees, like a mirror, with a clock on top. On the Pi:
 
 `curl -fsSL https://raw.githubusercontent.com/user404n0tf0und/jarvis/main/pi/screen.sh | bash`
 
-Upside down? Put ` -s 90` behind it. Remove it again with ` -s off`. A screen that stays white has another chip, this driver doesn't fit then.
+After that you have these commands on the Pi:
+
+| Type | It does |
+|---|---|
+| `jarvis-eye camera` | Turns the camera picture around, also in JARVIS |
+| `jarvis-eye screen` | Turns the screen around |
+| `jarvis-eye clock` | Only the clock. The camera sleeps when nothing is looking |
+| `jarvis-eye selfie` | Back to the mirror |
+| `jarvis-eye log` | What went wrong |
+
+In mirror mode the camera is always on. Remove the screen again by putting ` -s off` behind the install line. A screen that stays white has another chip, this driver doesn't fit then.
 
 ## Problems
 
