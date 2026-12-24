@@ -16,3 +16,5 @@ Downloaded by the installer from the makers, not included here:
 - The Python packages in `requirements.txt`, each with its own licence
 
 JARVIS and Iron Man are Marvel trademarks. This is a non-commercial fan project.
+
+`pi/setup.sh` downloads [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT) onto a Raspberry Pi. It is not included here.
