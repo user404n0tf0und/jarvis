@@ -8,7 +8,7 @@ Add or change keys with **Keys.bat**, or in the app: Settings, Change keys. They
 |---|---|---|---|
 | **Groq** | understanding speech, answers | free plan | [console.groq.com/keys](https://console.groq.com/keys) |
 | Claude API | smarter commands | paid, prepaid credit | [platform.claude.com/settings/keys](https://platform.claude.com/settings/keys) |
-| Google Gemini | designs and checks builds, says what is in a picture | see [pricing](https://ai.google.dev/gemini-api/docs/pricing) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| Google Gemini | designs and checks builds, says what is in a picture, "what is this?" | see [pricing](https://ai.google.dev/gemini-api/docs/pricing) | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | OpenRouter | backup brain | has free models | [openrouter.ai/keys](https://openrouter.ai/keys) |
 | NVIDIA | backup brain | see their site | [build.nvidia.com](https://build.nvidia.com) |
 | Spotify | play and control music | needs Premium | [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) |

@@ -133,6 +133,9 @@ def parse(t: str):
     m = re.fullmatch(r"(?:(turn on|start|enable|activate)|(turn off|stop|disable|pause)) (?:the )?(?:hand|gesture) (?:control|tracking|controls|mouse)|(?:hand|gesture) (?:control|tracking|controls|mouse) (?:(on)|(off))", t)
     if m:
         return a("hands", on=bool(m.group(1) or m.group(3)))
+    if re.fullmatch(r"(?:(?:can|could) you )?(?:tell me |guess |see )?(?:(?:what|which) (?:\w+ )?(?:is|are|s) (?:this|that|these)(?: thing| things)?|what(?: is|s|'s) (?:this|that)(?: thing)?|what (?:am i|i am|i'm|im) (?:holding(?: up)?|showing you)|"
+                    r"what(?: is|s|'s) in my hand|what do you see|what does (?:this|it) say|(?:look at|identify|recogni[sz]e) (?:this|that|what i'?m holding))(?: here| in my hand)?|(?:(?:can|could) you )?tell me what (?:this|that) is|wat is dit", t):
+        return a("look", q=t)
     m = re.fullmatch(r"(?:is|check if|check whether) (?:the )?(?:username|user name|name) (\S+)(?: is)? (?:free|taken|available)", t)
     if m:
         return a("search", mode="name", q=m.group(1))
@@ -171,6 +174,9 @@ def run(a: dict):
             return "The app isn't installed yet. Run Repair first."
         return None if s == "home" else {"mission": "Mission control.", "cameras": "Camera wall.", "lights": "Smart home.", "media": "Media deck.",
                                          "world": "World view."}.get(s, s.capitalize() + ".")
+    if do == "look":
+        import search
+        return search.see(str(a.get("q") or ""))
     if do == "hands":
         import hands
         if a.get("on"):

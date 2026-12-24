@@ -103,9 +103,10 @@ TOOLS = [
     {"type": "function", "function": {
         "name": "app",
         "description": "The JARVIS app window. do: nav (open a screen), mini (shrink to a floating reactor), hide, boot (system check), "
-                       "briefing (spoken world news briefing on the globe).",
+                       "briefing (spoken world news briefing on the globe), look (look through the user's camera at a thing he holds up or shows; q = his question; "
+                       "only when he asks about something he is showing you right now).",
         "parameters": {"type": "object", "properties": {
-            "do": {"type": "string", "enum": ["nav", "mini", "hide", "boot", "briefing"]},
+            "do": {"type": "string", "enum": ["nav", "mini", "hide", "boot", "briefing", "look"]}, "q": {"type": "string"},
             "screen": {"type": "string", "enum": ["home", "world", "cameras", "mission", "office", "lights", "media", "protocols",
                                                   "history", "settings"]}}, "required": ["do"]}}},
     {"type": "function", "function": {

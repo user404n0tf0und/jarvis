@@ -456,6 +456,46 @@ def picture():
     return _now.picture() if _now else None
 
 
+def _sharp(img):
+    g = img[..., 1].astype(np.float32)
+    return float(np.abs(np.diff(g, axis=0)).mean() + np.abs(np.diff(g, axis=1)).mean())
+
+
+def snap(conf, wait=1.0):
+    """The sharpest of a second of pictures, as PNG. Turns the camera on for it when hand control is off."""
+    from PIL import Image
+    h, eye, own = _now, None, False
+    if h and h.eye and time.time() - h.eye.t < 1:
+        eye = h.eye
+    else:
+        ip = address(conf["hands_host"])
+        eye, own = Eye(f"rtsp://{'[' + ip + ']' if ':' in ip else ip}:8554/cam"), True
+        eye.start()
+    try:
+        end = time.time() + 12
+        while time.time() - eye.t > 1:
+            if time.time() > end or own and eye.error:
+                raise ValueError("The camera isn't sending a picture.")
+            time.sleep(.05)
+        if own:
+            time.sleep(.8)         # a camera that just woke up needs a moment to get used to the light
+        best, n, end = None, -1, time.time() + wait
+        while time.time() < end:
+            if eye.n != n:
+                n, img = eye.n, eye.frame.to_ndarray(format="rgb24")
+                s = _sharp(img)
+                if best is None or s > best[0]:
+                    best = (s, img)
+            time.sleep(.03)
+    finally:
+        if own:
+            eye.on = False
+    dy, dx = FLIPS.get(conf["hands_flip"], (1, 1))
+    b = io.BytesIO()
+    Image.fromarray(np.ascontiguousarray(best[1][::dy, ::dx])).save(b, "PNG")
+    return b.getvalue()
+
+
 def arm(v):
     if _now:
         _now.arm = v

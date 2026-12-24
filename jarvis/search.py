@@ -151,6 +151,39 @@ WHERE = ("Tell where this picture was taken, only from public places you recogni
          'Answer in English as JSON: {"place": "landmark or city, country, or empty", "text": "one or two sentences on what gives it away", "sure": "high, medium or low"}')
 
 
+SEE = ("This is a picture from someone's webcam. They hold something up to it, or point at something, and ask you out loud: \"{q}\". Answer that question about the thing, not about the person. "
+       "Be as exact as you can be sure of, and read a label or brand when it helps. It may be dark or blurry: say so when you can't tell, never make something up. " + RULES +
+       "If you only see a person and nothing is held up, say you don't see anything in their hand. Never say a plant, mushroom or pill is safe to eat. "
+       'Answer in English as JSON: {{"name": "short name of the thing, or empty", "say": "one or two short spoken sentences, no lists or markdown"}}')
+
+
+def see(question=""):
+    """'Jarvis, what is this?': one picture from the camera, one answer to say out loud."""
+    import appapi
+    import gemini
+    import hands
+    g = gemini.Gemini(getattr(appapi.A, "cfg", {}) or {})
+    if not g.key:
+        return "I need a free Gemini key to look at things. Add one with Keys.bat."
+    try:
+        png = hands.snap(appapi.conf())
+    except ValueError as e:
+        return str(e)
+    except Exception as e:
+        print("[search] camera:", type(e).__name__, str(e)[:120])
+        return "I couldn't take a picture."
+    q = re.sub(r"[\"\\{}<>\n]", " ", question)[:200].strip() or "what is this?"
+    try:
+        raw = g.look(png, SEE.format(q=q), 1500)
+        r = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
+    except Exception as e:
+        print("[search] picture AI:", str(e)[:160])
+        return "Gemini didn't answer. Its free limit may be used up, try again later."
+    if r.get("name"):
+        appapi.push("note", text=str(r["name"])[:80])
+    return str(r.get("say") or "").strip()[:500] or "I can't tell. Hold it a bit closer, with some light on it."
+
+
 def look(d):
     data, _ = _cur(d)
     import gemini

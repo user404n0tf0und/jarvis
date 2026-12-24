@@ -103,6 +103,10 @@ Open **Search** in the app, or say "Open search".
 
 There is no face search and nothing that looks people up. That is on purpose.
 
+## Jarvis, what is this?
+
+Hold something up to the camera on your Raspberry Pi and ask "What is this?", "What am I holding?", "What does this say?" or a question about it. JARVIS takes one picture, sends it to Google Gemini (free key needed) and tells you. He doesn't recognise people. Hand control may be off, the camera only has to be [set up](HAND-CONTROL.md).
+
 ## Hand control
 
 "Hand control on", "Hand control off". How to set it up and all gestures: [HAND-CONTROL.md](HAND-CONTROL.md)
