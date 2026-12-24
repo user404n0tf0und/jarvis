@@ -1,9 +1,8 @@
 {
-  "version": "1.6.1",
-  "sha256": "52c97e6aefe8da8f741ddfac42443d268e35c32dbbe2b0e1a18d2a50bc91d386",
+  "version": "1.7.0",
+  "sha256": "7005dac83f142f4b120155f109c3072b9a2eb8d614ce66368b62b93969c12489",
   "date": "2026-12-24",
   "notes": [
-    "Hand control: tell Jarvis if the camera hangs upside down or mirrored",
-    "Guide for a small screen on the Raspberry Pi"
+    "Jarvis, what is this? Hold something up to the camera on your Raspberry Pi and he tells you what it is, or reads what is on it. Needs a free Gemini key"
   ]
 }

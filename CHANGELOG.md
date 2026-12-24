@@ -1,5 +1,9 @@
 # What is new
 
+## 1.7.0, 2026-12-24
+
+- Jarvis, what is this? Hold something up to the camera on your Raspberry Pi and he tells you what it is, or reads what is on it. Needs a free Gemini key
+
 ## 1.6.1, 2026-12-24
 
 - Hand control: tell Jarvis if the camera hangs upside down or mirrored
