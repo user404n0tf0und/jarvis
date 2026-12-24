@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """The little JARVIS screen on the Pi: a mirror with a clock (what the camera sees), or only the clock. Draws straight on the display, no desktop needed."""
+import fcntl
 import glob
 import json
 import math
 import os
+import struct
 import subprocess
 import sys
 import threading
@@ -25,6 +27,18 @@ def screen():
             w, h = map(int, Path(d, "virtual_size").read_text().split(","))
             return "/dev/" + os.path.basename(d), w, h, int(Path(d, "bits_per_pixel").read_text()), int(Path(d, "stride").read_text())
     return None
+
+
+def wake(f):
+    """Linux only switches a screen on for the text console, and that one is on HDMI. Without this the panel stays white."""
+    v = bytearray(160)                                    # struct fb_var_screeninfo
+    fcntl.ioctl(f, 0x4600, v)                             # read it
+    struct.pack_into("<I", v, 21 * 4, 128)                # activate = now, even when nothing changed
+    fcntl.ioctl(f, 0x4601, v)                             # write it back: this sets the panel up
+    try:
+        fcntl.ioctl(f, 0x4611, 0)                         # and out of standby
+    except OSError:
+        pass
 
 
 def pack(im, bits, stride):
@@ -171,6 +185,11 @@ def main():
         cam.start()
     spin, temp, temp_t = 0, None, 0.0
     with open(dev, "r+b", buffering=0) as f:
+        try:
+            wake(f)
+            print("The screen is switched on", flush=True)
+        except OSError as e:
+            print("Can't switch the screen on:", e, flush=True)
         while True:
             t = time.time()
             if t - temp_t > 5:
