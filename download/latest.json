@@ -1,11 +1,9 @@
 {
-  "version": "1.6.0",
-  "sha256": "d8776d7571892e1d981c577fd3f24003c3790de3121761fc7a215573bb6d293b",
+  "version": "1.6.1",
+  "sha256": "52c97e6aefe8da8f741ddfac42443d268e35c32dbbe2b0e1a18d2a50bc91d386",
   "date": "2026-12-24",
   "notes": [
-    "Hand control: a Raspberry Pi camera looks at your hand and your hand is the mouse. Point, pinch to click, drag, scroll and switch windows",
-    "Hold an open hand still for a second to switch it on or off, or say hand control on",
-    "Live view of what the camera sees in Settings",
-    "Guide: docs/HAND-CONTROL.md on GitHub"
+    "Hand control: tell Jarvis if the camera hangs upside down or mirrored",
+    "Guide for a small screen on the Raspberry Pi"
   ]
 }

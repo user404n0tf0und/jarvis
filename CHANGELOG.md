@@ -1,5 +1,10 @@
 # What is new
 
+## 1.6.1, 2026-12-24
+
+- Hand control: tell Jarvis if the camera hangs upside down or mirrored
+- Guide for a small screen on the Raspberry Pi
+
 ## 1.6.0, 2026-12-24
 
 - Hand control: a Raspberry Pi camera looks at your hand and your hand is the mouse. Point, pinch to click, drag, scroll and switch windows
