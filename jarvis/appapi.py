@@ -23,7 +23,8 @@ HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "wall_hidden": [], "quiet_from": 23, "quiet_to": 8,
-            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0}
+            "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0,
+            "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -48,7 +49,7 @@ def save_conf(**kw) -> dict:
     with _lock:
         d = conf()
         for k, v in kw.items():
-            if k in DEFAULTS and isinstance(v, type(DEFAULTS[k])) or k in ("quake_min", "song_volume") and isinstance(v, (int, float)) and not isinstance(v, bool):
+            if k in DEFAULTS and isinstance(v, type(DEFAULTS[k])) or k in ("quake_min", "song_volume", "hands_speed") and isinstance(v, (int, float)) and not isinstance(v, bool):
                 d[k] = v
         _write(FILE, d)
         return d
@@ -129,6 +130,9 @@ def parse(t: str):
     s = songs.parse(t)
     if s:
         return s
+    m = re.fullmatch(r"(?:(turn on|start|enable|activate)|(turn off|stop|disable|pause)) (?:the )?(?:hand|gesture) (?:control|tracking|controls|mouse)|(?:hand|gesture) (?:control|tracking|controls|mouse) (?:(on)|(off))", t)
+    if m:
+        return a("hands", on=bool(m.group(1) or m.group(3)))
     m = re.fullmatch(r"(?:is|check if|check whether) (?:the )?(?:username|user name|name) (\S+)(?: is)? (?:free|taken|available)", t)
     if m:
         return a("search", mode="name", q=m.group(1))
@@ -167,6 +171,17 @@ def run(a: dict):
             return "The app isn't installed yet. Run Repair first."
         return None if s == "home" else {"mission": "Mission control.", "cameras": "Camera wall.", "lights": "Smart home.", "media": "Media deck.",
                                          "world": "World view."}.get(s, s.capitalize() + ".")
+    if do == "hands":
+        import hands
+        if a.get("on"):
+            if not conf()["hands"]:
+                save_conf(hands=True)
+                _hands()
+            hands.arm(True)
+            i = hands.info()
+            return "Hand control is on. Show me your hand." if i["ok"] or i["text"] == "Starting" else i["text"]
+        hands.arm(False)
+        return "Hand control is resting."
     if do == "search":
         if not show("search"):
             return "The app isn't installed yet. Run Repair first."
@@ -382,8 +397,18 @@ def _tell_update(n: dict) -> bool:
     return True
 
 
+def _hands():
+    """Hand control follows its switch in Settings."""
+    import hands
+    hands.sync(conf(), lambda: _game, lambda on: push("note", text="Your hand is the mouse now" if on else "Hand control is resting"))
+
+
 def _watch():
     import world
+    try:
+        _hands()
+    except Exception as e:
+        print("[app] hand control:", e)
     seen, first, iss_next, iss_near, quake_next = set(), True, 0.0, False, 0.0
     while True:
         time.sleep(5)
@@ -853,6 +878,16 @@ def serve(h, p: str, last: dict):
         return h._json({"alerts": _alerts[::-1]})
     if act == "settings":
         return h._json(settings())
+    if act == "hands":
+        import hands
+        return h._json(hands.info())
+    if act == "hands.jpg":
+        import hands
+        b = hands.picture()
+        if not b:
+            return h._json({"error": "no picture"}, 404)
+        import more
+        return more._send(h, 200, "image/jpeg", b)
     if act == "wall":
         return h._json(wall())
     if act == "weather":
@@ -975,7 +1010,15 @@ def _post(act: str, d: dict) -> dict:
                 raise ValueError("I can't find that city.")
         if isinstance(d.get("autostart"), bool):
             _autostart(d["autostart"])
+        if isinstance(d.get("hands_speed"), (int, float)):
+            d["hands_speed"] = max(0.4, min(2.5, float(d["hands_speed"])))
+        if isinstance(d.get("hands_host"), str):
+            import hands
+            d["hands_host"] = d["hands_host"].strip()[:80] or DEFAULTS["hands_host"]
+            hands.address(d["hands_host"])
         save_conf(**d)
+        if any(k.startswith("hands") for k in d):
+            _hands()
         return {"ok": True, "restart": restart}
     if act == "song":
         import songs

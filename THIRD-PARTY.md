@@ -18,3 +18,5 @@ Downloaded by the installer from the makers, not included here:
 JARVIS and Iron Man are Marvel trademarks. This is a non-commercial fan project.
 
 `pi/setup.sh` downloads [MediaMTX](https://github.com/bluenviron/mediamtx) (MIT) onto a Raspberry Pi. It is not included here.
+
+Hand models (`jarvis/hands_model/`): Google MediaPipe, converted by [OpenCV Zoo](https://github.com/opencv/opencv_zoo), Apache License 2.0. The license is next to the files.

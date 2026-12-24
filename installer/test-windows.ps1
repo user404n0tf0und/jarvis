@@ -77,6 +77,11 @@ $r = & "$dir\venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$dir\
 $c = powershell -NoProfile -STA -Command 'Add-Type -AssemblyName System.Windows.Forms; $i = [System.Windows.Forms.Clipboard]::GetImage(); "$($i.Width) x $($i.Height)"'
 Check "the picture is on the clipboard ($c)" ($c -eq '320 x 200')
 
+'== hand control'
+$r = & "$dir\venv\Scripts\python.exe" -c "import sys; sys.path.insert(0, r'$dir\jarvis'); import time, numpy as np, hands, hand_track, av; t=hand_track.Tracker(); t.look(np.zeros((480,640,3),'float32')); m=hands.Mouse(); m.u.SetCursorPos(100,100); a=m._at(); m.do(('move',200.0,100.0)); time.sleep(1); b=m._at(); print('moved', b[0]-a[0], b[1]-a[1], 'h264' in av.codecs_available)"; "answer: $r"
+$k = "$r" -split ' '
+Check 'the hand can move the mouse' ($k[0] -eq 'moved' -and [math]::Abs([int]$k[1] - 200) -le 3 -and [math]::Abs([int]$k[2] - 100) -le 3 -and $k[3] -eq 'True')
+
 '== talk key'
 function Post([string]$u, $body) { return (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:8766$u" -Method Post -ContentType 'application/json' -Body ($body | ConvertTo-Json) -TimeoutSec 120).Content }
 function Press([string]$k) { & "$dir\venv\Scripts\python.exe" -c "import keyboard,time,sys; keyboard.press(sys.argv[1]); time.sleep(.1); keyboard.release(sys.argv[1]); time.sleep(.5)" $k }
