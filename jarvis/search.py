@@ -82,6 +82,25 @@ def _cur(d):
         return _pic["data"], _pic["name"]
 
 
+def _jpg(data, side=1024):
+    from PIL import ImageOps
+    im = ImageOps.exif_transpose(_open(data)).convert("RGB")
+    im.thumbnail((side, side))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=88)
+    return b.getvalue()
+
+
+def _why(e):
+    """What went wrong, in words that are true."""
+    t = str(e)
+    if "HTTP 429" in t:
+        return "Gemini's free limit is used up for now. Try again later."
+    if "HTTP 400" in t or "HTTP 401" in t or "HTTP 403" in t:
+        return "Gemini refuses. Check the key with Keys.bat."
+    return "Gemini is too busy right now. Try again in a minute."
+
+
 def _png(data, side=1280):
     from PIL import ImageOps
     im = ImageOps.exif_transpose(_open(data)).convert("RGB")
@@ -174,11 +193,11 @@ def see(question=""):
         return "I couldn't take a picture."
     q = re.sub(r"[\"\\{}<>\n]", " ", question)[:200].strip() or "what is this?"
     try:
-        raw = g.look(png, SEE.format(q=q), 1500)
+        raw = g.glance(_jpg(png), SEE.format(q=q))
         r = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as e:
         print("[search] picture AI:", str(e)[:160])
-        return "Gemini didn't answer. Its free limit may be used up, try again later."
+        return _why(e)
     if r.get("name"):
         appapi.push("note", text=str(r["name"])[:80])
     return str(r.get("say") or "").strip()[:500] or "I can't tell. Hold it a bit closer, with some light on it."
@@ -193,11 +212,11 @@ def look(d):
         raise ValueError("This needs a free Gemini key. Add one with Keys.bat.")
     where = d.get("do") == "where"
     try:
-        raw = g.look(_png(data), WHERE if where else WHAT, 1500)
+        raw = g.glance(_jpg(data), WHERE if where else WHAT, 20.0)
         r = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))
     except Exception as e:
         print("[search] picture AI:", str(e)[:160])
-        raise ValueError("Gemini didn't answer. Its free limit may be used up, try again later.")
+        raise ValueError(_why(e))
     out = {k: str(r.get(k) or "")[:600] for k in ("name", "place", "text", "sure", "search")}
     if where and out["place"]:
         import world

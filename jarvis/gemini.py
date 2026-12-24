@@ -30,6 +30,7 @@ class Gemini:
         self.want = g.get("model", "")  # optional fixed model id, else auto
         self.http = httpx.Client(timeout=httpx.Timeout(90.0, connect=8.0))
         self.model = None
+        self.lite = None          # the fastest one, for when the normal model is busy
         self._tl = threading.local()
         self.blocked_until = 0.0
         self.count = self._load_count()
@@ -77,7 +78,7 @@ class Gemini:
             self.model = self.want
             return self.model
         try:
-            r = self.http.get(API + "/models", headers=self._h(), params={"pageSize": 200})
+            r = self.http.get(API + "/models", headers=self._h(), params={"pageSize": 200}, timeout=8.0)
             names = [m["name"].split("/")[-1] for m in r.json().get("models", [])
                      if "generateContent" in (m.get("supportedGenerationMethods") or [])]
         except Exception as e:
@@ -86,10 +87,13 @@ class Gemini:
         flash = [n for n in names if "flash" in n and not re.search(r"lite|image|tts|live|audio|exp|preview|thinking", n)]
         flash = flash or [n for n in names if "flash" in n and not re.search(r"image|tts|live|audio", n)]
 
+        lite = [n for n in names if "flash-lite" in n and not re.search(r"image|tts|live|audio|exp|preview", n)]
+
         def ver(n):
             m = re.search(r"(\d+(?:\.\d+)?)", n)
             return (float(m.group(1)) if m else 0, "latest" in n)
         self.model = sorted(flash, key=ver)[-1] if flash else "gemini-flash-latest"
+        self.lite = sorted(lite, key=ver)[-1] if lite else "gemini-flash-lite-latest"
         print("[gemini] using", self.model)
         return self.model
 
@@ -198,6 +202,37 @@ class Gemini:
         data = r.json()
         self._counted(data)
         return self._parse(data)[0].strip()
+
+    def glance(self, jpg: bytes, prompt: str, wait=11.0) -> str:
+        """A quick look at a picture, for when someone is waiting. Little thinking, and on to the fast model when the first is slow or busy."""
+        import base64
+        self.pick_model()
+        part = [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpg).decode()}}, {"text": prompt}]
+        last = None
+        for model in dict.fromkeys(m for m in (self.model, self.lite) if m):
+            t = time.time()
+            for think in ({"thinkingLevel": "low"}, None):
+                conf = {"temperature": 0.3, "maxOutputTokens": 2000, "responseMimeType": "application/json"}
+                if think:
+                    conf["thinkingConfig"] = think
+                try:
+                    r = self.http.post(f"{API}/models/{model}:generateContent", headers=self._h(), timeout=httpx.Timeout(wait, connect=5.0),
+                                       json={"contents": [{"role": "user", "parts": part}], "generationConfig": conf})
+                    if r.status_code == 400 and think and "thinking" in r.text.lower():
+                        continue            # this model doesn't know that setting
+                    if r.status_code >= 400:
+                        raise RuntimeError(f"HTTP {r.status_code}: {r.text[:120]}")
+                    self._counted(r.json())
+                    text = self._parse(r.json())[0].strip()
+                    if not text:
+                        raise RuntimeError("empty answer")
+                    print(f"[gemini] {model} looked at a picture in {time.time() - t:.1f} s")
+                    return text
+                except Exception as e:
+                    last = e
+                    print(f"[gemini] {model} gave up after {time.time() - t:.1f} s: {str(e)[:140]}")
+                    break
+        raise last
 
     def sources(self):
         return getattr(self._tl, "sources", []) or []
