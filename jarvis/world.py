@@ -579,6 +579,17 @@ def _youtube_id(url):
     return vid
 
 
+def _tfl_off(url) -> bool:
+    """London shows a grey "camera offline" card instead of an error. True when the picture is mostly that one grey."""
+    import io
+    from PIL import Image
+    im = Image.open(io.BytesIO(http.get(url, timeout=6).content)).convert("RGB").resize((64, 48))
+    px = list(im.getdata())
+    top = max(set(px), key=px.count)
+    grey = max(top) - min(top) < 12 and 90 < top[0] < 190
+    return grey and sum(all(abs(a - b) < 7 for a, b in zip(p, top)) for p in px) > .7 * len(px)
+
+
 def ready(c):
     """Camera with something to play, checked just now. kind 'link' = only watchable on the owner's site."""
     c = dict(c)
@@ -589,6 +600,8 @@ def ready(c):
         elif c.get("still"):
             c["age"] = more.alive(c["still"]) if c["id"].startswith("os-") else _age_min(c["still"])
             if c["age"] is not None and c["age"] > 90:
+                return None
+            if "jamcams" in c["still"] and _tfl_off(c["still"]):
                 return None
     except Exception as e:
         print(f"[world] camera {c['id']} skipped: {e}")

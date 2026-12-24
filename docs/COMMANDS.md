@@ -103,6 +103,10 @@ Open **Search** in the app, or say "Open search".
 
 There is no face search and nothing that looks people up. That is on purpose.
 
+## The camera wall
+
+Type a place and press **Add**, up to 25 cameras. Add the same place again for the next camera there. The buttons on a camera show it on the globe, make it full screen (double-click works too) or remove it. **Full screen** at the top shows the whole wall, **Esc** goes back.
+
 ## World radio
 
 - "Radio from Tokyo", "Next station", "Radio off", or click a purple dot on the globe.

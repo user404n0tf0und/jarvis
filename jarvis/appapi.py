@@ -22,7 +22,7 @@ FILE = BASE / "app.json"
 HIST = BASE / "logs" / "history.jsonl"
 CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
-DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "quiet_from": 23, "quiet_to": 8,
+DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "wall_hidden": [], "quiet_from": 23, "quiet_to": 8,
             "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0}
 
 A = None                      # the Assistant
@@ -659,7 +659,7 @@ def settings() -> dict:
     import hotkey
     import modes
     import updates
-    return {**conf(), "wall": None, "keys": [{"name": n, "set": bool(k.get(i))} for i, n in KEY_NAMES.items()], "mics": mics, "mic": A.input_name, "hotkey": hotkey.label(), "update": updates.status(),
+    return {**conf(), "wall": None, "wall_hidden": None, "keys": [{"name": n, "set": bool(k.get(i))} for i, n in KEY_NAMES.items()], "mics": mics, "mic": A.input_name, "hotkey": hotkey.label(), "update": updates.status(),
             "speed": (c.get("tts") or {}).get("speed", 1.0), "wake": (c.get("wake") or {}).get("enabled", False),
             "clap": (c.get("clap") or {}).get("enabled", True), "modes": modes.all_modes(), "autostart": _autostart(), "phone": (BASE / "phone.json").exists(),
             "tools": [i for i, f in BATS.items() if (BASE / f).exists()]}
@@ -728,26 +728,74 @@ WALL = ["big ben", "amsterdam", "shibuya crossing", "santa monica pier", "singap
         "tower bridge", "oulu", "seoul"]
 
 
-def wall() -> dict:
-    """Six tiles: the user's favourites first, then default cities whose camera really plays here. Checked at the same time."""
+WALL_MAX = 25
+
+
+def _tile(i) -> dict:
+    """A camera of the user, checked now. It always gives a tile, so a broken one can be removed too."""
     import world
-    fav = [i for i in conf()["wall"] if i in world.cams()][:6]
-    got = {}
+    c = world.cams().get(i)
+    if not c:
+        return {"cam": {"id": i, "name": "This camera is gone", "city": "Its owner took it off the list", "country": "", "kind": "down"}, "fav": True}
+    return {"cam": world.ready(c) or {**c, "kind": "down"}, "fav": True}
+
+
+def wall() -> dict:
+    """The user's own cameras, and suggestions until there are six. A camera he removed leaves its place empty."""
+    import world
+    world.cams()
+    fav, hidden = conf()["wall"][:WALL_MAX], set(conf()["wall_hidden"])
+    ideas, got = 6 - len(fav) - len(hidden), {}
 
     def one(n):
         if n < len(fav):
-            c = world._cams[fav[n]]
-            got[n] = {"cam": world.ready(c) or {**c, "kind": "down"}, "fav": True}
-        else:
-            g = world.geocode(WALL[n - len(fav)])
-            c = world.pick_camera(g["lat"], g["lon"])[0] if g else None
-            if c and c["kind"] != "link" and c["id"] not in fav:
-                got[n] = {"cam": c, "fav": False}
-    ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in range(len(fav) + (len(WALL) if len(fav) < 6 else 0))]
+            got[n] = _tile(fav[n])
+            return
+        g = world.geocode(WALL[n - len(fav)])
+        c = world.pick_camera(g["lat"], g["lon"])[0] if g else None
+        if c and c["kind"] != "link" and c["id"] not in fav and c["id"] not in hidden:
+            got[n] = {"cam": c, "fav": False}
+    ts = [threading.Thread(target=one, args=(n,), daemon=True) for n in range(len(fav) + (len(WALL) if ideas > 0 else 0))]
     [t.start() for t in ts]
     end = time.time() + 20
-    [t.join(max(0.1, end - time.time())) for t in ts]
-    return {"tiles": [got[n] for n in sorted(got)][:6]}
+    [t.join(max(0.05, end - time.time())) for t in ts[:len(fav)]]
+    ready = time.time() + 6        # suggestions are extra, his own cameras don't wait long for them
+    while any(t.is_alive() for t in ts[len(fav):]) and time.time() < end and (time.time() < ready or not got) and len(got) < len(fav) + ideas:
+        time.sleep(0.1)
+    for n, i in enumerate(fav):
+        if n not in got:        # too slow to check, still his camera
+            got[n] = {"cam": {**(world.cams().get(i) or {"id": i, "name": "Camera", "city": "", "country": ""}), "kind": "down"}, "fav": True}
+    return {"tiles": [got[n] for n in sorted(got)][:len(fav) + max(0, ideas)], "max": WALL_MAX}
+
+
+def wall_edit(d) -> dict:
+    import world
+    w, hidden, i = list(conf()["wall"]), list(conf()["wall_hidden"]), str(d.get("id") or "")
+    if d.get("do") == "remove":
+        if not i:
+            raise ValueError("Which camera?")
+        save_conf(wall=[x for x in w if x != i], wall_hidden=([x for x in hidden if x != i] + [i])[-200:])
+        return {"ok": True}
+    if d.get("do") != "add":
+        raise ValueError("unknown")
+    if len(w) >= WALL_MAX and i not in w:
+        raise ValueError(f"The wall is full, {WALL_MAX} cameras is the maximum. Remove one first.")
+    tile = None
+    if d.get("place"):
+        g = world.geocode(str(d["place"])[:120])
+        if not g:
+            raise ValueError("I can't find that place.")
+        # the closest one that isn't on the wall yet, so adding the same place again gives the next camera
+        c = world.pick_camera(g["lat"], g["lon"])[0]
+        if not c or c["kind"] == "link" or c["id"] in w:
+            c = next((r for r in (world.ready(x) for x in world.nearest(g["lat"], g["lon"], 40) if x["id"] not in w and x["km"] < 60) if r and r["kind"] != "link"), None)
+        if not c:
+            raise ValueError("I found no other camera there that plays inside the app.")
+        i, tile = c["id"], {"cam": c, "fav": True}
+    if i not in world.cams():
+        raise ValueError("I don't know that camera.")
+    save_conf(wall=[x for x in w if x != i] + [i], wall_hidden=[x for x in hidden if x != i])
+    return {"ok": True, "tile": tile}
 
 
 # ------------------------------------------------------------------ requests
@@ -918,22 +966,7 @@ def _post(act: str, d: dict) -> dict:
                 HIST.unlink(missing_ok=True)
         return {"ok": True}
     if act == "wall":
-        import world
-        w, i = list(conf()["wall"]), str(d.get("id") or "")
-        if d.get("do") == "add":
-            if d.get("place"):
-                g = world.geocode(str(d["place"]))
-                c = world.pick_camera(g["lat"], g["lon"])[0] if g else None
-                if not c or c["kind"] == "link":
-                    raise ValueError("I found no camera there that plays inside the app.")
-                i = c["id"]
-            if i not in world.cams():
-                raise ValueError("I don't know that camera.")
-            w = ([x for x in w if x != i] + [i])[-6:]
-        elif d.get("do") == "remove":
-            w = [x for x in w if x != i]
-        save_conf(wall=w)
-        return {"ok": True, "wall": w}
+        return wall_edit(d)
     if act == "settings":
         restart = save_config(d) if any(k in d for k in ("speed", "wake", "clap", "mic")) else False
         if isinstance(d.get("home_city"), str) and d["home_city"].strip():

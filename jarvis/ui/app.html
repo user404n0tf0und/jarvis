@@ -41,7 +41,10 @@ main { position: relative; overflow: hidden; }
 #np { display: grid; grid-template-columns: 64px 1fr; gap: 14px; align-items: center; } #np img { width: 64px; height: 64px; object-fit: cover; } #np > div { min-width: 0; } #np b, #np small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* camera wall */
-#wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+#wall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--w, 380px)), 1fr)); gap: 14px; }
+#wall.wide { position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; padding: 4px; border: 0; gap: 4px; background: #010508; grid-template-columns: repeat(var(--c), minmax(0, 1fr)); grid-template-rows: repeat(var(--r), minmax(0, 1fr)); overflow: hidden; } #wall.wide .tile { aspect-ratio: auto; }
+.tile.big { position: fixed; inset: 0; width: 100vw; height: 100vh; margin: 0; padding: 0; border: 0; aspect-ratio: auto; } #wall.wide, .tile.big { color: var(--ice); } .tile.big :is(img, video) { object-fit: contain; } .tile.big b { font-size: 20px; } #wx { position: fixed; right: 14px; top: 14px; z-index: 2; background: rgba(2, 7, 13, .8); }
+.tb { display: flex; gap: 4px; flex: none; } .ic { padding: 6px !important; line-height: 0; } .ic svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } #wn { align-self: center; color: var(--dim); white-space: nowrap; }
 .tile { position: relative; aspect-ratio: 16 / 9; background: #010508; overflow: hidden; border: 1px solid var(--line); } .tile .v { position: absolute; inset: 0; display: grid; place-items: center; }
 .tile :is(img, video, iframe) { width: 100%; height: 100%; object-fit: cover; border: 0; position: absolute; inset: 0; } .tile .msg, .tile .v > p { color: var(--dim); position: relative; }
 .tile footer { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 9px; display: flex; justify-content: space-between; align-items: end; gap: 10px; background: linear-gradient(transparent, rgba(2, 7, 13, .94)); } .tile footer div { min-width: 0; } .tile b { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -83,7 +86,7 @@ main { position: relative; overflow: hidden; }
       <div class="pn"><h2>Alerts</h2><div id="als"></div></div></div>
   </section>
   <section class="sc full" id="world"></section>
-  <section class="sc" id="cameras"><div class="hd"><div><h1>Camera wall</h1></div><div><form class="srch" id="wadd" style="margin:0"><input class="in" placeholder="Add a place, like Times Square" aria-label="Add a camera near" style="width:270px"><button class="bt go">Add</button></form><button class="bt" id="wre">Refresh</button></div></div><div id="wall"></div></section>
+  <section class="sc" id="cameras"><div class="hd"><div><h1>Camera wall</h1></div><div><span id="wn"></span><form class="srch" id="wadd" style="margin:0"><input class="in" placeholder="Add a place, like Times Square" aria-label="Add a camera near" style="width:270px"><button class="bt go">Add</button></form><button class="bt" id="wfull" hidden>Full screen</button><button class="bt" id="wre">Refresh</button></div></div><div id="wall"></div></section>
   <section class="sc full" id="mission"></section>
   <section class="sc full" id="office"></section>
   <section class="sc" id="search"><div class="hd"><div><h1>Search</h1></div></div><div id="sB"><div class="btns" id="sT" style="margin-top:0"></div>
@@ -180,14 +183,35 @@ setInterval(() => cur === "home" && weather(), 900000);
 function toast(a, ms = 5000) { const d = el("div", null, "pn"); d.title = "Click to close"; d.onclick = () => d.remove(); d.append(el("b", a.title)); if (a.text) d.append(el("small", a.text)); if (a.point) { const b = el("button", "Show on the globe", "bt"); b.onclick = () => { post("/app/world", { point: a.point }).catch(fail); d.remove(); }; d.append(b); } if (a.type === "update") { const b = el("button", "See what's new", "bt"); b.onclick = () => { go("settings"); d.remove(); }; d.append(b); } $("toasts").append(d); while ($("toasts").children.length > 4) $("toasts").firstChild.remove(); setTimeout(() => d.remove(), ms); }
 
 /* ---------- camera wall */
-let stops = [], wallT = 0;
-async function wall() {
-  const me = ++wallT; stops.forEach(f => f()); stops = []; $("wall").replaceChildren(...Array.from({ length: 6 }, () => { const t = el("div", null, "tile"), v = el("div", null, "v"); v.append(el("p", "Connecting")); t.append(v); return t; }));
-  const d = await get("/app/wall").catch(() => null); if (me !== wallT || cur !== "cameras") return; if (!d) return $("wall").replaceChildren(el("p", "The cameras aren't answering.", "dim"));
-  $("wall").replaceChildren(...d.tiles.filter(Boolean).map(({ cam, fav }) => { const t = el("div", null, "tile"), v = el("div", null, "v"), f = el("footer"), n = el("div"), b = el("div"); n.append(el("b", cam.name), el("small", [cam.city, cam.country].filter(Boolean).join(", "))); b.style.cssText = "display:flex;gap:6px"; const m = el("button", "Globe", "bt"); m.onclick = () => post("/app/world", { point: { name: cam.name, sub: cam.city, lat: cam.lat, lon: cam.lon, zoom: 16 } }).catch(fail); b.append(m); const k = el("button", fav ? "Remove" : "Keep", "bt"); k.onclick = async () => { if (await act("/app/wall", { do: fav ? "remove" : "add", id: cam.id })) wall(); }; b.append(k); f.append(n, b); t.append(v, f); stops.push(playCam(v, cam)); return t; }));
+let wallT = 0, wallMax = 25, huge = null, wide = false; const live = new Map(), W = $("wall");
+const GO = { globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", full: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5", less: "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5", keep: "M12 5v14M5 12h14", bin: "M6 6l12 12M18 6 6 18" };
+const pic = (n, k, f) => { const b = el("button", null, "bt ic"); b.title = n; b.setAttribute("aria-label", n); b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${GO[k]}"/></svg>`; b.onclick = f; return b; };
+// only cameras you can see are running, 25 streams at once is a lot
+const eye = new IntersectionObserver(l => { for (const { target: t, isIntersecting: v } of l) { const s = live.get(t); if (!s) continue; if (v && !s.stop) s.stop = playCam(s.box, s.cam); else if (!v && s.stop && t !== huge) { s.stop(); s.stop = null; } } }, { rootMargin: "120px" });
+const drop = t => { if (huge === t) shrink(); eye.unobserve(t); live.get(t)?.stop?.(); live.delete(t); t.remove(); fit(); };
+function fit() { const n = W.querySelectorAll(".tile").length; W.style.setProperty("--w", n > 16 ? "225px" : n > 9 ? "290px" : "380px"); const c = Math.max(1, Math.ceil(Math.sqrt(n * innerWidth / innerHeight * 9 / 16))); W.style.setProperty("--c", c); W.style.setProperty("--r", Math.ceil(n / c) || 1); $("wn").textContent = n ? `${n} of ${wallMax}` : ""; $("wfull").hidden = !n; if (!n && !W.children.length) W.append(el("p", "The wall is empty. Add a place at the top.", "dim")); if (n) W.querySelector(":scope > p")?.remove(); }
+// full screen: the element goes on top of everything, and the window itself too when it wasn't yet
+let grew = false; const win = v => { if (v ? innerHeight < screen.height - 4 : grew) { grew = v; act("/app/window", { do: "fullscreen" }); } else if (!v) grew = false; };
+const lift = (e, v) => { if (v) { e.popover = "manual"; e.showPopover(); } else e.removeAttribute("popover"); };
+function grow(t) { if (huge) return shrink(); huge = t; t.classList.add("big"); lift(t, true); if (!wide) win(true); }
+function shrink() { if (!huge) return; const t = huge; huge = null; t.classList.remove("big"); lift(t, false); if (!wide) win(false); }
+function spread(v) { if (v === wide) return; shrink(); wide = v; W.classList.toggle("wide", v); lift(W, v); win(v); if (v) { const x = pic("Close full screen", "less", () => spread(false)); x.id = "wx"; W.append(x); } else $("wx")?.remove(); }
+addEventListener("keydown", e => { if (e.key === "Escape" && (huge || wide)) { e.preventDefault(); huge ? shrink() : spread(false); } }); addEventListener("resize", () => cur === "cameras" && fit()); $("wfull").onclick = () => spread(true);
+function tile({ cam, fav }) {
+  const t = el("div", null, "tile"), v = el("div", null, "v"), f = el("footer"), n = el("div"), b = el("div", null, "tb"); n.append(el("b", cam.name), el("small", [cam.city, cam.country].filter(Boolean).join(", "))); n.title = cam.name;
+  if (cam.lat != null) b.append(pic("Show on the globe", "globe", () => { shrink(); spread(false); post("/app/world", { point: { name: cam.name, sub: cam.city, lat: cam.lat, lon: cam.lon, zoom: 16 } }).catch(fail); }));
+  if (!fav) b.append(pic("Keep on the wall", "keep", async e => { const k = e.currentTarget; if (await act("/app/wall", { do: "add", id: cam.id })) { k.remove(); toast({ title: "It stays on your wall" }, 3000); } }));
+  b.append(pic("Full screen", "full", () => grow(t)), pic("Remove", "bin", async () => { if (await act("/app/wall", { do: "remove", id: cam.id })) drop(t); }));
+  t.ondblclick = e => e.target.closest("button") || grow(t); f.append(n, b); t.append(v, f); live.set(t, { box: v, cam }); return t;
 }
-ENTER.cameras = wall; LEAVE.cameras = () => { wallT++; stops.forEach(f => f()); stops = []; }; $("wre").onclick = wall;
-$("wadd").onsubmit = async e => { e.preventDefault(); const i = e.target.querySelector("input"), b = e.target.querySelector("button"); if (!i.value.trim()) return; b.disabled = true; b.textContent = "Looking"; if (await act("/app/wall", { do: "add", place: i.value })) { i.value = ""; wall(); } b.disabled = false; b.textContent = "Add"; };
+const show = l => { for (const d of l) { const t = tile(d); W.append(t); eye.observe(t); } fit(); };
+const clear = () => { shrink(); spread(false); for (const s of live.values()) s.stop?.(); live.clear(); eye.disconnect(); W.replaceChildren(); };
+async function wall() {
+  const me = ++wallT, was = live.size || 6; clear(); W.append(...Array.from({ length: was }, () => { const t = el("div", null, "tile"), v = el("div", null, "v"); v.append(el("p", "Connecting")); t.append(v); return t; })); fit(); $("wn").textContent = "";
+  const d = await get("/app/wall").catch(() => null); if (me !== wallT || cur !== "cameras") return; W.replaceChildren(); if (!d) return void W.append(el("p", "The cameras aren't answering.", "dim")); wallMax = d.max; show(d.tiles);
+}
+ENTER.cameras = wall; LEAVE.cameras = () => { wallT++; clear(); }; $("wre").onclick = wall;
+$("wadd").onsubmit = async e => { e.preventDefault(); const i = e.target.querySelector("input"), b = e.target.querySelector("button"); if (!i.value.trim()) return; b.disabled = true; b.textContent = "Looking"; const r = await act("/app/wall", { do: "add", place: i.value }); if (r?.tile && cur === "cameras") { for (const [t, s] of live) if (s.cam.id === r.tile.cam.id) drop(t); show([r.tile]); [...live.keys()].at(-1).scrollIntoView({ block: "nearest", behavior: "smooth" }); i.select(); } b.disabled = false; b.textContent = "Add"; };
 
 /* ---------- lights */
 const wh = $("wheel"), hsv = (h, s, v = 1) => { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)]; };
