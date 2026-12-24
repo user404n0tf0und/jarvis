@@ -343,7 +343,7 @@ function handPan(S) {
     }
   };
   if (S.hands) setTimeout(see, 100);
-  return pan("Hand control", sw("Use my hand as the mouse", S.hands, async v => { const r = await save({ hands: v }); box.hidden = !v; if (v && r) see(); return r; }), box, line("Address of the camera", host), line("Mouse speed", sp), el("small", "Needs a Raspberry Pi with a camera, see the hand control guide on GitHub. While this is on, the camera is on. The video stays in your home and is never saved."));
+  return pan("Hand control", sw("Use my hand as the mouse", S.hands, async v => { const r = await save({ hands: v }); box.hidden = !v; if (v && r) see(); return r; }), box, line("How the camera hangs", sel([["", "Normal"], ["turned", "Upside down"], ["mirror", "Mirrored: left and right swapped"], ["upside", "Upside down and mirrored"]], S.hands_flip, v => save({ hands_flip: v }))), line("Address of the camera", host), line("Mouse speed", sp), el("small", "Needs a Raspberry Pi with a camera, see the hand control guide on GitHub. While this is on, the camera is on. The video stays in your home and is never saved."));
 }
 ENTER.settings = sets; $("rst").onclick = () => { act("/app/window", { do: "restart" }); toast({ title: "Restarting Jarvis" }); };
 

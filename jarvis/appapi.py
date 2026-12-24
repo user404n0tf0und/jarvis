@@ -24,7 +24,7 @@ CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "wall_hidden": [], "quiet_from": 23, "quiet_to": 8,
             "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0,
-            "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0}
+            "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0, "hands_flip": ""}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -1012,6 +1012,8 @@ def _post(act: str, d: dict) -> dict:
             _autostart(d["autostart"])
         if isinstance(d.get("hands_speed"), (int, float)):
             d["hands_speed"] = max(0.4, min(2.5, float(d["hands_speed"])))
+        if "hands_flip" in d and d["hands_flip"] not in ("", "turned", "mirror", "upside"):
+            raise ValueError("unknown")
         if isinstance(d.get("hands_host"), str):
             import hands
             d["hands_host"] = d["hands_host"].strip()[:80] or DEFAULTS["hands_host"]

@@ -17,6 +17,8 @@ It ends with an address where you can see the picture. Put the camera near your 
 
 Settings, Hand control, **Use my hand as the mouse**. You see the picture with the points of your hand on it. Did you pick another hostname? Fill it in under Address of the camera.
 
+Is the picture upside down, or does the mouse go left when your hand goes right? Change **How the camera hangs**.
+
 ## 3. The gestures
 
 | Do this | It does |
@@ -30,6 +32,14 @@ Settings, Hand control, **Use my hand as the mouse**. You see the picture with t
 | Wave an open hand sideways, fast | Other window |
 
 Or say "Hand control on" and "Hand control off". After two minutes without a hand it switches off by itself. Your real mouse always wins, and during games it pauses.
+
+## A small screen on the Pi (optional)
+
+For the common 3.5 inch screens that sit on the GPIO pins (ILI9486, 480 x 320). It shows a clock, and whether something is looking through the camera. On the Pi:
+
+`curl -fsSL https://raw.githubusercontent.com/user404n0tf0und/jarvis/main/pi/screen.sh | bash`
+
+Upside down? Put ` -s 90` behind it. Remove it again with ` -s off`. A screen that stays white has another chip, this driver doesn't fit then.
 
 ## Problems
 

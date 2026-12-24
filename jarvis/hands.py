@@ -293,9 +293,13 @@ class Eye(threading.Thread):
                     time.sleep(.1)
 
 
+FLIPS = {"": (1, 1), "turned": (-1, -1), "mirror": (1, -1), "upside": (-1, 1)}      # step down, step across
+
+
 class Hands(threading.Thread):
-    def __init__(self, host, speed, busy=lambda: False, tell=lambda *a: None, mouse=None):
+    def __init__(self, host, speed, flip="", busy=lambda: False, tell=lambda *a: None, mouse=None):
         super().__init__(daemon=True)
+        self.flip = flip if flip in FLIPS else ""
         self.host, self.busy, self.tell, self.on = host, busy, tell, True
         self.g, self.mouse, self.eye = Gestures(speed), mouse, None
         self.state = {"text": "Starting", "ok": False}
@@ -323,7 +327,7 @@ class Hands(threading.Thread):
             return
         self.eye = Eye(f"rtsp://{'[' + ip + ']' if ':' in ip else ip}:8554/cam")
         self.eye.start()
-        n, game, game_t, search_t, times = 0, False, 0.0, 0.0, []
+        n, game, game_t, search_t, times, flip = 0, False, 0.0, 0.0, [], self.flip
         try:
             while self.on:
                 got = self.eye.new.wait(.4)
@@ -348,6 +352,12 @@ class Hands(threading.Thread):
                     continue
                 n = self.eye.n
                 img = self.eye.frame.to_ndarray(format="rgb24")
+                if self.flip != flip:       # changed in Settings: the hand is somewhere else now
+                    flip, tr.roi = self.flip, None
+                    self._act(self.g.stop())
+                if flip:
+                    dy, dx = FLIPS[flip]
+                    img = np.ascontiguousarray(img[::dy, ::dx])
                 search = t - search_t > (.1 if self.g.armed else .2)      # the slow search isn't needed for every picture
                 had = tr.roi is not None
                 r = tr.look(img, search)
@@ -393,7 +403,13 @@ class Hands(threading.Thread):
         if f is None or time.time() - self.eye.t > 3:
             return None
         b = io.BytesIO()
-        f.to_image().save(b, "JPEG", quality=70)
+        im = f.to_image()
+        dy, dx = FLIPS[self.flip]
+        if dy < 0:
+            im = im.transpose(1)       # top and bottom
+        if dx < 0:
+            im = im.transpose(0)       # left and right
+        im.save(b, "JPEG", quality=70)
         return b.getvalue()
 
 
@@ -413,12 +429,12 @@ def _sound(on):
 def sync(conf, busy=lambda: False, tell=lambda on: None):
     """Start, stop or restart so it matches the settings."""
     global _now, _set
-    want = (conf["hands_host"], float(conf["hands_speed"])) if conf["hands"] else None
+    want = (conf["hands_host"], float(conf["hands_speed"]), conf["hands_flip"]) if conf["hands"] else None
     with _lock:
         if want == _set and (_now is None or _now.is_alive()):
             return
         if _now and want and _set and want[0] == _set[0] and _now.is_alive():
-            _now.g.speed, _set = want[1], want
+            _now.g.speed, _now.flip, _set = want[1], want[2] if want[2] in FLIPS else "", want
             return
         if _now:
             _now.on = False
