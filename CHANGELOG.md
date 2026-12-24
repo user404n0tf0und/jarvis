@@ -1,5 +1,12 @@
 # What is new
 
+## 1.6.0, 2026-12-24
+
+- Hand control: a Raspberry Pi camera looks at your hand and your hand is the mouse. Point, pinch to click, drag, scroll and switch windows
+- Hold an open hand still for a second to switch it on or off, or say hand control on
+- Live view of what the camera sees in Settings
+- Guide: docs/HAND-CONTROL.md on GitHub
+
 ## 1.5.1, 2026-12-24
 
 - Camera wall: every camera has a remove button, also the offline ones

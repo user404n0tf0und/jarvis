@@ -1,11 +1,11 @@
 {
-  "version": "1.5.1",
-  "sha256": "aa7910376fd47b9f4912b609c64898faa90a89406000079b4fe536d6251853c9",
+  "version": "1.6.0",
+  "sha256": "d8776d7571892e1d981c577fd3f24003c3790de3121761fc7a215573bb6d293b",
   "date": "2026-12-24",
   "notes": [
-    "Camera wall: every camera has a remove button, also the offline ones",
-    "Room for 25 cameras instead of 6. Add the same place again for the next camera there",
-    "Full screen for one camera or the whole wall",
-    "Cameras in London that show an offline card are skipped"
+    "Hand control: a Raspberry Pi camera looks at your hand and your hand is the mouse. Point, pinch to click, drag, scroll and switch windows",
+    "Hold an open hand still for a second to switch it on or off, or say hand control on",
+    "Live view of what the camera sees in Settings",
+    "Guide: docs/HAND-CONTROL.md on GitHub"
   ]
 }
