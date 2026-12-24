@@ -1,5 +1,9 @@
 # What is new
 
+## 1.7.1, 2026-12-24
+
+- What is this? Jarvis no longer thinks forever when Gemini is slow: he switches to a faster model after a few seconds, and tells you what is wrong if that fails too
+
 ## 1.7.0, 2026-12-24
 
 - Jarvis, what is this? Hold something up to the camera on your Raspberry Pi and he tells you what it is, or reads what is on it. Needs a free Gemini key

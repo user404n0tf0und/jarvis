@@ -8,7 +8,7 @@
 | "DLL load failed", or MSVCP140.dll is missing | Install [Visual C++](https://aka.ms/vs/17/release/vc_redist.x64.exe), restart the PC, run Repair.bat. |
 | Installer stopped | Read the last lines, or `logs\setup.log`. Run Repair.bat. |
 | "Windows protected your PC" | More info, Run anyway. |
-| Virus scanner complains | It can distrust new, unsigned installers. Check that your file has the SHA-256 code in `download/JARVIS-Setup-1.7.0.exe.sha256`. |
+| Virus scanner complains | It can distrust new, unsigned installers. Check that your file has the SHA-256 code in `download/JARVIS-Setup-1.7.1.exe.sha256`. |
 | App doesn't open | Look in `logs\app.log`. Missing WebView2? Install it from [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/). |
 | "Jarvis is off" | Click Turn Jarvis on. Still off? Run Debug-Jarvis.bat and read the red text. |
 | He doesn't hear me | Settings, Voice, choose your microphone, restart. In Windows: Settings, Privacy, Microphone, allow desktop apps. |
