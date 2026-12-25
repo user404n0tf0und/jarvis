@@ -1,5 +1,16 @@
 # What is new
 
+## 2.0.0, 2026-12-25
+
+- Control your whole PC by voice: windows, sound, screen, typing, clicking, files and screenshots. All of it works right away, without an AI.
+- Say "use my PC to ..." and Jarvis does it himself with the mouse and keyboard. A glowing frame shows what he is doing. Esc, moving the mouse or saying stop ends it.
+- He remembers what you tell him. You can see and delete everything in Settings.
+- Easy questions get a quick answer, hard ones get more thinking time.
+- Much faster speech recognition on your own PC for when Groq does not work. It downloads itself once (490 MB).
+- The globe answers questions, watches places for you, gives situation reports and has a war room.
+- New home screen, and routines you make by just saying them. Look at Protocols, Everything you can say.
+- Fixed: the weather panel on the home screen, and flying to the Netherlands on the globe.
+
 ## 1.8.0, 2026-12-25
 
 - Much faster answers: Jarvis starts talking after the first words are ready instead of after the whole answer
