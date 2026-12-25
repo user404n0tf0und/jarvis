@@ -639,6 +639,13 @@ def click(name, how="", ctx=None) -> str:
     if hit:
         x, y, a, b = hit["box"]
         windows.focus(w["hwnd"])            # something may have popped up in front since you asked
+        if not how:
+            import overlay
+            with inputs.pixels():
+                inputs.move(x + a / 2, y + b / 2, .22)
+            overlay.click()
+            if uia.invoke(hit):
+                return None
         _click_at(x + a / 2, y + b / 2, how)
         return None
     import takeover

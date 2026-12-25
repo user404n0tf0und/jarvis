@@ -43,8 +43,23 @@ def things(hwnd, text=False, most=400) -> list:
         r = e.CachedBoundingRectangle
         w, h = r.right - r.left, r.bottom - r.top
         if w > 2 and h > 2 and e.CachedIsEnabled:
-            out.append({"name": (e.CachedName or e.CachedHelpText or "").strip(), "kind": KINDS.get(e.CachedControlType, ""), "box": (r.left, r.top, w, h)})
+            out.append({"name": (e.CachedName or e.CachedHelpText or "").strip(), "kind": KINDS.get(e.CachedControlType, ""), "box": (r.left, r.top, w, h), "el": e})
     return out
+
+
+def invoke(thing) -> bool:
+    """Press a button through Windows itself, so it also works when a mouse click would go missing. False = this thing can't do that."""
+    if thing.get("el") is None or thing["kind"] not in ("button", "link", "menu item"):
+        return False
+    try:
+        p = thing["el"].GetCurrentPattern(10000)
+        if not p:
+            return False
+        p.QueryInterface(_ui.IUIAutomationInvokePattern).Invoke()
+        return True
+    except Exception as e:
+        print("[uia] press:", type(e).__name__, str(e)[:120])
+        return False
 
 
 def score(want: str, thing: dict, kind="") -> float:
