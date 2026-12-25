@@ -129,6 +129,7 @@ The cameras grow by themselves. While the camera layer is on, JARVIS collects th
 - "Country report on Japan", or right-click anywhere on the globe: country, leader, weather, latest satellite photos
 - Copy a link and ask "Is this link safe?" He looks it up without opening it.
 - "Show space weather", "Show markets", "Show breaking news"
+- "Show me where a botnet server is", "Find a botnet near Germany", "Show botnets". They come from public security lists. The dot is where the server is hosted, often just the middle of the country, and it says nothing about who runs it.
 - "Night vision", "Thermal view", "Normal view"
 - The Tools tab also has a measuring tape and network lookups (website, IP address, CVE, MAC address).
 

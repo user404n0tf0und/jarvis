@@ -997,7 +997,7 @@ TOOLS = {
 }
 SHOW = r"(?:show|open|display|enable|turn on|put up|bring up|laat|toon|zet)(?: me)?"
 HIDE = r"(?:hide|close|disable|turn off|remove|verberg|sluit)"
-MAPW = r"(?:world ?map|globe|world view|osiris|wereldkaart|wereldbol|holo ?map|the world|de wereld)"
+MAPW = r"(?:glove|world ?map|globe|world view|osiris|wereldkaart|wereldbol|holo ?map|the world|de wereld)"
 ART = r"(?:the |a |an |de |het |een |all |alle |live |some )*"
 
 
@@ -1026,6 +1026,18 @@ def parse(t: str):
             return a("radio", place="")
     if re.fullmatch(r"(?:next|another|volgende|andere) (?:radio )?(?:station|zender|radio)", t):
         return a("radio_next")
+    # botnets: "show me where a botnet server is", "where are the c2 servers", "find a botnet near germany"
+    net = r"(?:bot ?nets?(?: (?:c2|command and control))?(?: (?:servers?|controllers?))?|(?:c2|c and c|command and control)(?: servers?)?)"
+    if re.fullmatch(rf"{HIDE} {ART}{net}{onmap}", t):
+        return a("botnet", on=False)
+    m = re.fullmatch(rf"(?:(?:can|could) you )?(?:please )?(?:{SHOW}|find(?: me)?|locate|take me to|bring me to|go to|fly to|where(?: is| are|'?s)|do you know where)(?: where)? {ART}(?:active |real |known |public |closest |nearest )*({net})"
+                     rf"(?: (?:is|are))?(?: (?:located|hosted|running))?(?: (?:right )?now)?{onmap}(?: (?:near|around|in|close to|closest to|from) (.+?))?{onmap}(?: please)?", t)
+    if m:
+        home = ""
+        if not m.group(2) and re.search(r"\b(?:closest|nearest|near me|close to me)\b", t):
+            import appapi
+            home = appapi.conf()["home_city"]
+        return a("botnet", on=True, one=bool(m.group(2) or home) or not re.search(r"nets\b|servers\b|controllers\b", m.group(1)), place=re.sub(r"^(?:me|here)$", "", m.group(2) or "") or home)
     # attacks
     if re.search(r"\b(?:ddos|d dos|cyber ?attacks?|cyber ?aanvallen|attack map|cyber ?map|cyber threat map)\b", t):
         return a("layer", layer="attacks", on=False) if re.match(HIDE, t) else a("attacks")
@@ -1223,6 +1235,15 @@ def run(a: dict, ctx=None):
             return "The radio directory isn't answering right now."
         _show("radio", place=g, stations=st)
         return f"Tuning in to {st[0]['name']}, {g['name']}."
+    if do == "botnet":
+        on = a.get("on", True)
+        if not on and not alive():
+            return "The world view isn't open."
+        push("botnet", on=on, one=bool(a.get("one", True)), place=g)
+        if not on:
+            return "Botnet servers hidden."
+        open_window()
+        return ("Flying to one" + (f" near {g['name']}" if g else "") if a.get("one", True) else "Botnet servers on screen") + ", from the public security lists. The dot is where it's hosted, not who runs it."
     if do == "layer":
         k, on = a.get("layer"), a.get("on", True)
         if k == "iss" and on:

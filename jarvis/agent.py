@@ -117,20 +117,20 @@ TOOLS = [
         "name": "world",
         "description": "The holographic world globe. do: open, close, reset, goto (fly to place), camera (public camera closest "
                        "to place), cam_next, cam_close, radio (live radio from place), radio_next, radio_stop, attacks (DDoS / cyber "
-                       "attack map), layer (show or hide a layer, optionally near place), track (follow a flight number), wiki (look q up on Wikipedia, "
+                       "attack map), botnet (show a known botnet or malware server, optionally near place; one=false for all of them), layer (show or hide a layer, optionally near place), track (follow a flight number), wiki (look q up on Wikipedia, "
                        "with picture; good for who/what is questions), launch (next rocket launch), directions (route from frm to to), report (file on "
                        "a place or country), link (is link q safe; empty q = the copied one), tool (open a panel). "
                        "place = city, country or landmark in English.",
         "parameters": {"type": "object", "properties": {
             "do": {"type": "string", "enum": ["open", "close", "reset", "goto", "camera", "cam_next", "cam_close", "radio",
-                                              "radio_next", "radio_stop", "attacks", "layer", "track", "cockpit", "wiki", "launch", "directions", "report", "link", "tool"]},
+                                              "radio_next", "radio_stop", "attacks", "botnet", "layer", "track", "cockpit", "wiki", "launch", "directions", "report", "link", "tool"]},
             "q": {"type": "string"}, "frm": {"type": "string"}, "to": {"type": "string"},
             "tool": {"type": "string", "enum": ["news", "launches", "markets", "space", "network", "link", "measure"]},
             "place": {"type": "string"}, "flight": {"type": "string"},
             "layer": {"type": "string", "enum": ["flights", "ships", "cams", "radio", "quakes", "attacks", "iss", "cables", "night", "mil", "ports", "transit", "tv", "rain", "clouds",
                                                  "wind", "today", "airq", "fires", "storms", "sats", "satmil", "satnav", "satcom", "satobs", "satsci", "launches",
                                                  "alerts", "events", "zones", "front", "risk", "malware", "botnets", "outages", "nuclear", "terrain", "bld"]},
-            "on": {"type": "boolean"}}, "required": ["do"]}}},
+            "on": {"type": "boolean"}, "one": {"type": "boolean"}}, "required": ["do"]}}},
     {"type": "function", "function": {
         "name": "build_code",
         "description": "Build a NEW program for the user (to change one that exists, use upgrade_code) ('build/maak/bouw a snake game', 'make me a calculator app'). "
@@ -175,6 +175,8 @@ def system_prompt(base: str, apps: list, hard: int = 1, text: str = "") -> str:
             "call build_code (it opens VS Code by itself), never just open_app. Never invent tools, and never say you did something without calling the tool. "
             "You really do control this PC: windows, sound, files, keys, and with pc do=use_pc you move the mouse, click and type yourself while the user watches. Never say you can't or aren't wired to; "
             "if he asks you to do something on the PC and no other tool fits, use pc do=use_pc. "
+            "The globe only shows public data that anyone may look at: security lists of botnet and malware servers (made so people can block them), attack statistics, planes and military flights, conflict zones, satellites, public cameras. "
+            "Looking at that is normal, so when he asks to see it, call world or globe instead of declining. "
             "If the request needs nothing on the PC, just answer. If you need fresh facts, use look_up."
             + (" Think it through first. You may use up to six sentences, but start with the answer." if hard == think.DEEP else "")
             + f" Current time: {now}."

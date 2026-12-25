@@ -460,6 +460,7 @@ function stopRadio() { clearTimeout(tries.t); rh?.destroy(); rh = null; au.pause
 $("rNx").onclick = () => { clearTimeout(tries.t); tries.n = 0; tune(li + 1); }; $("rX").onclick = stopRadio;
 
 /* ---------- commands from Jarvis */
+let botnetN = null;
 const DO = {
   intro: () => { sweep(); home(); }, reset: home, bye: () => { stopRadio(); window.close(); },
   brief: async c => { pendingBrief = c; closeCam(); $("card").hidden = true; travel(c.place); const k = $("card"), a = c.card.url ? el("a", "Read more") : null; if (a) { a.href = c.card.url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
@@ -467,6 +468,13 @@ const DO = {
   goto: async c => { closeCam(); if (await travel(c.place)) weather(c.place); },
   locate: c => { closeCam(); $("atk").hidden = true; pending = travel(c.place); }, camera: c => goCam(c),
   nocam: async c => { if (await (pending || true)) task("No public camera here"); }, cam_close: closeCam,
+  botnet: async c => {         // two public lists: Feodo Tracker and researchers' reports, and the C2 lists behind "Malware servers"
+    for (const k of ["botnets", "malware"]) layer(k, c.on); if (!c.on) return; if (c.place) travel({ ...c.place, zoom: Math.min(c.place.zoom, 5) }); if (!c.one) return; const n = botnetN = {}, all = () => ["botnets", "malware"].flatMap(k => (raw[k] || []).map((x, i) => ({ k, i, x, lat: +x.lat, lng: +x.lng })));
+    for (let i = 0; i < 90 && !(raw.botnets && raw.malware) && !(all().length && i > 24); i++) await new Promise(r => setTimeout(r, 500)); if (n !== botnetN) return;
+    const l = all().filter(a => isFinite(a.lat) && isFinite(a.lng) && (a.lat || a.lng)); if (!l.length) return toast("The botnet lists aren't answering right now.");
+    const at = c.place && [c.place.lon, c.place.lat], best = at ? l.reduce((a, b) => km(at, [b.lng, b.lat]) < km(at, [a.lng, a.lat]) ? b : a) : l[Math.random() * l.length | 0];
+    await travel({ name: best.x.malware || "Botnet server", sub: best.x.country || "", lat: best.lat, lon: best.lng, zoom: 5 }); click[best.k]?.({ i: best.i });
+  },
   layer: async c => { layer(c.layer, c.on); if (c.on && c.place) { await travel({ ...c.place, zoom: Math.min(c.place.zoom, 9) }); load(c.layer); } else if (c.on && c.layer === "attacks") attackPanel(); },
   tool: c => more.tool(c), card: c => more.card(c), report: c => more.report(c), look: c => more.look(c), directions: c => { ++trip; closeCam(); more.directions(c); },
   cams_moved: () => { if (on.cams) load("cams"); }, cockpit: () => cockpit(), cockpit_close: () => CP.close(),
