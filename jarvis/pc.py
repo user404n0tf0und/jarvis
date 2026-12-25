@@ -638,6 +638,7 @@ def click(name, how="", ctx=None) -> str:
         hit = uia.find(w["hwnd"], name) if w else None
     if hit:
         x, y, a, b = hit["box"]
+        windows.focus(w["hwnd"])            # something may have popped up in front since you asked
         _click_at(x + a / 2, y + b / 2, how)
         return None
     import takeover

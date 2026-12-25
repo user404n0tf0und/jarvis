@@ -119,7 +119,10 @@ def main():
             time.sleep(.1)
             if clicked.exists():
                 break
-        return clicked.exists() and "Save" in clicked.read_text(), str(r)
+        P = windows.wintypes.POINT(*inputs.where())
+        windows.U.WindowFromPoint.argtypes, windows.U.WindowFromPoint.restype = [windows.wintypes.POINT], windows.ctypes.c_void_p
+        at = windows.U.GetAncestor(windows.ctypes.c_void_p(windows.U.WindowFromPoint(P)), 2)
+        return clicked.exists() and "Save" in clicked.read_text(), f"{r}, mouse {inputs.where()}, over {windows._title(at)!r}, in front {(windows.front() or {}).get('title')!r}"
     check("click Save", click)
 
     def password():

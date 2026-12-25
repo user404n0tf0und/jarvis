@@ -133,7 +133,8 @@ def focus(hwnd) -> bool:
     for _ in range(3):
         if U.GetForegroundWindow() == hwnd:
             return True
-        inputs._send(inputs._k(0x12), inputs._k(0x12, flags=2))
+        # the empty key in between keeps Alt from opening a menu, which would swallow the next click
+        inputs._send(inputs._k(0x12), inputs._k(0xE8), inputs._k(0xE8, flags=2), inputs._k(0x12, flags=2))
         U.SetForegroundWindow(hwnd)
         time.sleep(.12)
     return U.GetForegroundWindow() == hwnd
