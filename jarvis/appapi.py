@@ -24,7 +24,7 @@ CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "wall_hidden": [], "quiet_from": 23, "quiet_to": 8,
             "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0,
-            "pc_use": True, "pc_ok": False, "pc_brain": "haiku", "deep_brain": "haiku", "learn": True, "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0, "hands_flip": ""}
+            "pc_use": True, "pc_ok": False, "pc_brain": "haiku", "deep_brain": "haiku", "live_brain": "auto", "learn": True, "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0, "hands_flip": ""}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -190,7 +190,7 @@ def parse(t: str):
         return a("nav", screen="home")
     if re.fullmatch(r"(?:go |switch to )?(?:mini|small|compact) ?(?:mode|size)?|go small|make yourself small|maak jezelf klein", t) and t not in ("small", "compact", "mini"):
         return a("mini")
-    if re.fullmatch(r"(?:hide|minimi[sz]e) (?:yourself|the app|jarvis)|verberg jezelf", t):
+    if re.fullmatch(r"(?:hide|minimi[sz]e) (?:yourself|the app|jarvis)|(?:close|hide|minimi[sz]e) (?:the|your|your own) (?:jarvis )?(?:app|window)|verberg jezelf", t):
         return a("hide")
     if re.search(r"\b(?:world|global|news|wereld) ?(?:briefing|update|nieuws)\b|\bwhat(?:'s|s| is) (?:happening|going on) (?:in|around) the world\b|"
                  r"\bbrief me\b|\bgive me the news\b|\bwat gebeurt er in de wereld\b", t):
@@ -367,6 +367,13 @@ def _on_hub(msg: dict):
             _level = 0.0
         if msg.get("state") == "idle":
             _flush()
+
+
+def _sources(last):
+    """Where the answer that is on the screen came from."""
+    import agent
+    s = agent.sources
+    return {"by": s["by"], "rows": s["rows"]} if s["rows"] and last.get("reply") and last["reply"] == s.get("text") else None
 
 
 def _flush():
@@ -799,7 +806,7 @@ def serve(h, p: str, last: dict):
             ev = [e for e in _events if e["seq"] > n and now - e["t"] < 25]
         return h._json({"seq": _seq, "events": ev, "state": A.state, "level": round(min(1, _level * 5), 3), "user": last.get("user", ""),
                         "reply": last.get("reply", ""), "game": _game, "brief": globe._brief_on.is_set(),
-                        "update": updates.available(), "song": songs.playing(), "pc": takeover.status()})
+                        "update": updates.available(), "song": songs.playing(), "pc": takeover.status(), "src": _sources(last)})
     if act == "memory":
         import memory
         return h._json({"facts": memory.facts()[::-1]})
@@ -983,7 +990,7 @@ def _post(act: str, d: dict) -> dict:
             d["hands_speed"] = max(0.4, min(2.5, float(d["hands_speed"])))
         if "hands_flip" in d and d["hands_flip"] not in ("", "turned", "mirror", "upside"):
             raise ValueError("unknown")
-        if d.get("pc_brain", "haiku") not in ("haiku", "sonnet") or d.get("deep_brain", "haiku") not in ("haiku", "sonnet"):
+        if d.get("pc_brain", "haiku") not in ("haiku", "sonnet") or d.get("deep_brain", "haiku") not in ("haiku", "sonnet") or d.get("live_brain", "auto") not in ("auto", "claude", "gemini"):
             raise ValueError("unknown")
         if isinstance(d.get("hands_host"), str):
             import hands

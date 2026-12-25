@@ -44,7 +44,7 @@ Not every monitor lets a program change its brightness, and some PCs have no Blu
 - "What's on my screen?", "Explain this error"
 - "Use my PC to find a good pizza recipe and open it", "Take over and make the text on this page bigger"
 
-A glowing frame shows that he is busy, with what he is doing at the top. **Esc**, moving the mouse, or "stop" ends it. This needs an AI that can see: a free Gemini key, or the Claude key. The first time he asks if he may send pictures of your screen to it. He only does that during a job or a question about your screen.
+A glowing frame shows that he is busy, with what he is doing at the top. **Esc** ends it, and so does "stop" or grabbing the mouse while he is doing something. While he only looks and thinks you can use the mouse. "Show me that it works" makes one round with the mouse, no AI needed. This needs an AI that can see: a free Gemini key, or the Claude key. The first time he asks if he may send pictures of your screen to it. He only does that during a job or a question about your screen.
 
 He never types passwords or in a terminal, and never presses a button that costs money. Before he sends, posts, installs or deletes something, he asks. It is still an AI with your mouse: stay with it, and don't let it loose on something important.
 
@@ -55,7 +55,7 @@ He never types passwords or in a terminal, and never presses a button that costs
 
 The list is in Settings, where you can remove every line. It stays in `memory.json` on your PC; what fits your question goes along to the AI that answers it. He doesn't keep passwords, codes or card numbers.
 
-Easy questions go to a quick brain without memory. Hard ones ("compare", "explain", "should I") get the big brain, your memory and more time. Questions about today's news, prices or scores he looks up with Google, if you have a Gemini key.
+Easy questions go to a quick brain without memory. Hard ones ("compare", "explain", "should I") get the big brain, your memory and more time. Questions about today's news, prices or scores he looks up with Google through your free Gemini key. When Gemini is out, your Claude key takes over (about a cent per question). The app shows where the answer came from. Under Settings, Brain you can put Claude first or turn it off for this.
 
 ## Music and lamps
 - Play some MF DOOM. Pause. Next. Skip 3 songs. Play that again.

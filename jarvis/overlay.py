@@ -72,7 +72,7 @@ def ring(size=74, spin=0.0, wave=0.0):
     return im
 
 
-def bar(text, width=640, title="JARVIS IS USING YOUR PC", hint="Esc or move the mouse to stop", hot=False):
+def bar(text, width=640, title="JARVIS IS USING YOUR PC", hint="Press Esc to stop", hot=False):
     h, c = 78, AMBER if hot else CY
     im = Image.new("RGBA", (width, h), VOID + (0,))
     d = ImageDraw.Draw(im)

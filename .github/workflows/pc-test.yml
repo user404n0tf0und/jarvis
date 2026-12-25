@@ -1,0 +1,26 @@
+name: PC control test
+on:
+  push:
+    branches: [pc-test]
+permissions:
+  contents: write
+jobs:
+  pc:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    if: "!contains(github.event.head_commit.message, 'results')"
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          New-Item -ItemType Directory -Force dist, out | Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" -V2 "-DVERSION=2.0.0" installer\jarvis.nsi
+          $p = Start-Process dist\JARVIS-Setup-2.0.0.exe -ArgumentList '/S','/CITY=Utrecht' -PassThru; $p.WaitForExit(900000) | Out-Null
+          $dir = Join-Path $env:LOCALAPPDATA 'JARVIS'; Copy-Item tests "$dir\tests" -Recurse
+          Get-Process python, pythonw, Rainmeter -ErrorAction SilentlyContinue | Format-Table Name, Id, MainWindowTitle, StartTime | Out-String | Set-Content out.txt
+          $env:PYTHONUTF8='1'
+          foreach ($i in 1..3) { & "$dir\venv\Scripts\python.exe" "$dir\tests\windows_check.py" "$PWD\out" 2>&1 | ForEach-Object { "$_" } | Add-Content out.txt }
+          Copy-Item out.txt out; 'x' | Set-Content out\err.txt
+          git config user.name 'github-actions[bot]'; git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f out; git commit -q -m 'results'; git pull -q --rebase origin pc-test; git push -q origin HEAD:pc-test
