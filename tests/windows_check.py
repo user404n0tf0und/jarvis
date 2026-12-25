@@ -113,16 +113,28 @@ def main():
     time.sleep(.5)
     check("reads the buttons of a window", lambda: ({"Save", "Place order", "Send message"} <= {t["name"] for t in uia.things(f)}, str([(t["name"], t["kind"]) for t in uia.things(f)])[:300]))
 
+    def spot():
+        """What is under the mouse, who has the focus, and is a menu open?"""
+        class GUI(windows.ctypes.Structure):
+            _fields_ = [("cb", windows.wintypes.DWORD), ("flags", windows.wintypes.DWORD), ("h", windows.ctypes.c_void_p * 6), ("r", windows.RECT)]
+        g = GUI(cb=windows.ctypes.sizeof(GUI))
+        windows.U.GetGUIThreadInfo(0, windows.ctypes.byref(g))
+        U = windows.U
+        U.WindowFromPoint.argtypes, U.WindowFromPoint.restype = [windows.wintypes.POINT], windows.ctypes.c_void_p
+        h = windows.ctypes.c_void_p(U.WindowFromPoint(windows.wintypes.POINT(*inputs.where())))
+        top = windows.ctypes.c_void_p(U.GetAncestor(h, 2))
+        return f"over {windows._title(h)!r} of {windows._title(top)!r} ({windows._exe_of(top)}), focus {windows._title(U.GetForegroundWindow())!r}, flags {g.flags}"
+
     def click():
+        seen, real = [], inputs.click
+        inputs.click = lambda *a, **k: (seen.append(spot()), real(*a, **k), time.sleep(.1), seen.append(spot()))
         r = pc.run({"do": "click", "name": "Save"})
+        inputs.click = real
         for _ in range(120):
             time.sleep(.1)
             if clicked.exists():
                 break
-        P = windows.wintypes.POINT(*inputs.where())
-        windows.U.WindowFromPoint.argtypes, windows.U.WindowFromPoint.restype = [windows.wintypes.POINT], windows.ctypes.c_void_p
-        at = windows.U.GetAncestor(windows.ctypes.c_void_p(windows.U.WindowFromPoint(P)), 2)
-        return clicked.exists() and "Save" in clicked.read_text(), f"{r}, seen after {(_ + 1) / 10} s, mouse {inputs.where()}, over {windows._title(at)!r}, in front {(windows.front() or {}).get('title')!r}"
+        return clicked.exists() and "Save" in clicked.read_text(), f"{r}, seen after {(_ + 1) / 10} s | " + " | ".join(seen + [spot()])
     check("click Save", click)
 
     def password():
