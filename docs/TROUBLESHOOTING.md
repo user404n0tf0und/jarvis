@@ -15,6 +15,7 @@
 | "Hey Jarvis" doesn't work, the talk key does | Turn on Listen for "hey Jarvis" in Settings, or run Repair.bat. |
 | He doesn't understand anything | No or wrong Groq key. Run Keys.bat, it tests the key. |
 | Slow answers | Groq's daily limit is used up, or a school or public Wi-Fi or VPN blocks it. |
+| "Click 12" or a click by himself does nothing right after Windows starts | The NOTFOUND greeting is still covering the screen and catches the click. Wait until it is gone. "Click Save" does work then. |
 | Spotify does nothing | Open Spotify once, needs Premium. Redirect URI must be exactly `http://127.0.0.1:8888/callback`. |
 | Lamp not answering | Is it powered, and on the same Wi-Fi as the PC? A lamp that was reset gets a new key: run Link-Lamps.bat again. |
 | No camera near a place | Not every city has public cameras. |
