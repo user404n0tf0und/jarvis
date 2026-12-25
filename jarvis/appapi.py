@@ -24,7 +24,7 @@ CONTROL_PORT = 8768
 SCREENS = ("home", "world", "cameras", "search", "mission", "office", "lights", "media", "protocols", "history", "settings")
 DEFAULTS = {"setup_done": False, "home_city": "", "boot": True, "history": True, "wall": [], "wall_hidden": [], "quiet_from": 23, "quiet_to": 8,
             "alert_quakes": True, "alert_iss": True, "alert_builds": True, "alert_lights": True, "alert_voice": True, "alert_updates": True, "alert_disasters": True, "alert_launches": True, "song_volume": 0.7, "quake_min": 6.0,
-            "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0, "hands_flip": ""}
+            "pc_use": True, "pc_ok": False, "pc_brain": "haiku", "deep_brain": "haiku", "learn": True, "hands": False, "hands_host": "jarvis-eye.local", "hands_speed": 1.0, "hands_flip": ""}
 
 A = None                      # the Assistant
 _lock = threading.RLock()
@@ -69,6 +69,34 @@ def home():
     import world
     g = world.geocode(c)
     return (g["name"], g["lat"], g["lon"]) if g else None
+
+
+def weather() -> dict:
+    import world
+    g = home()
+    if not g:
+        return {}
+    d = world.cached(f"wxh:{g[0]}", 900, lambda: world.http.get("https://api.open-meteo.com/v1/forecast", params={
+        "latitude": g[1], "longitude": g[2], "current": "temperature_2m,apparent_temperature,wind_speed_10m,weather_code",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max", "forecast_days": 3, "timezone": "auto"}).json())
+    return {"city": g[0], **d}
+
+
+SKY = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "foggy", 48: "foggy"}
+
+
+def spoken_weather(tomorrow=False) -> str:
+    d = weather()
+    if not d:
+        return "Set your city in Settings first."
+    if not d.get("current") or not d.get("daily"):
+        return "The weather service isn't answering."
+    c, y = d["current"], d["daily"]
+    if tomorrow:
+        return f"Tomorrow in {d['city']}, {round(y['temperature_2m_min'][1])} to {round(y['temperature_2m_max'][1])} degrees, {y['precipitation_probability_max'][1]} percent chance of rain."
+    k, rain = c["weather_code"], y["precipitation_probability_max"][0]
+    sky = SKY.get(k) or ("thunder" if k >= 95 else "snow showers" if k >= 85 else "showers" if k >= 80 else "snow" if k >= 71 else "rain" if k >= 61 else "drizzle")
+    return f"{round(c['temperature_2m'])} degrees and {sky} in {d['city']}, feels like {round(c['apparent_temperature'])}. " + (f"Take a coat, {rain} percent chance of rain." if rain >= 50 else f"{rain} percent chance of rain today.")
 
 
 # ------------------------------------------------------------------ events to the page, window control
@@ -124,6 +152,12 @@ _NAV = {
 }
 
 
+def make_routine(name: str, steps: list, say="") -> dict:
+    """A routine is a protocol where every step is something you would say yourself."""
+    old = next((c for c in protocols() if c.get("title", "").lower() == name.lower()), {})
+    return save_protocol({"id": old.get("id"), "title": name[:1].upper() + name[1:], "triggers": old.get("triggers") or [name], "say": say or "Right away.", "actions": [{"type": "command", "text": x[:200]} for x in steps]})
+
+
 def parse(t: str):
     a = lambda do, **k: {"type": "app", "do": do, **k}  # noqa: E731
     import songs
@@ -161,6 +195,9 @@ def parse(t: str):
     if re.search(r"\b(?:world|global|news|wereld) ?(?:briefing|update|nieuws)\b|\bwhat(?:'s|s| is) (?:happening|going on) (?:in|around) the world\b|"
                  r"\bbrief me\b|\bgive me the news\b|\bwat gebeurt er in de wereld\b", t):
         return a("briefing")
+    m = re.fullmatch(r"(?:(?:what(?:'s| is| s)|how(?:'s| is| s)|tell me|give me) )?(?:the )?weather(?: like)?(?: (?:forecast|outside|today|right now|now|(for )?(tomorrow)))*|(?:is it going to|will it|does it) rain(?: (?:today|(tomorrow)))?|how (?:cold|warm|hot) is it(?: outside)?|do i need (?:a coat|an umbrella)", t)
+    if m:
+        return a("weather", tomorrow="tomorrow" in t)
     if re.fullmatch(r"(?:run |start )?(?:the )?(?:boot sequence|system check|systems check|diagnostics)", t):
         return a("boot")
     return None
@@ -200,8 +237,11 @@ def run(a: dict):
         show("home")
         bad = [c["name"] for c in checks() if not c["ok"]]
         return "All systems online." if not bad else f"Online, except: {', '.join(bad).lower()}."
+    if do == "weather":
+        return spoken_weather(bool(a.get("tomorrow")))
     if do == "briefing":
-        return briefing()
+        import globe
+        return globe.briefing()
     if do == "song":
         import songs
         return songs.play(str(a.get("id")))
@@ -292,6 +332,7 @@ def checks() -> list:
 
     add("Voice", lambda: (A.state != "loading", "Ready" if A.state != "loading" else "Still loading"))
     add("Microphone", lambda: (A.input_name and A.input_name != "default microphone", A.input_name))
+    add("Ears", lambda: (True, "Groq" if A.groq.ready and not A.groq.refused() else "Parakeet, on this PC" if A.stt.fast else "Getting a faster one" if A.stt.getting else "Whisper, on this PC"))
     add("Wake word", lambda: ((A.cfg.get("wake") or {}).get("enabled", False), "Listening for hey Jarvis" if (A.cfg.get("wake") or {}).get("enabled") else "Off"))
     add("Brain", lambda: (A.groq.ready or A.groq.claude_on, "Claude Haiku" if A.groq.claude_on else "Groq" if A.groq.ready else "No key yet"))
 
@@ -410,6 +451,7 @@ def _hands():
 
 
 def _watch():
+    import globe
     import world
     try:
         _hands()
@@ -422,6 +464,7 @@ def _watch():
             _check_game()
             c, now = conf(), time.time()
             world.more.watch(c, alert)
+            globe.check(alert)
             if c["alert_quakes"] and now >= quake_next:
                 quake_next = now + 300
                 for lon, lat, mag, place, t in world.cached("quakes", 290, world.quakes).get("items") or []:
@@ -455,112 +498,10 @@ def _watch():
             time.sleep(30)
 
 
-# ------------------------------------------------------------------ world briefing
-FEED = "https://feeds.bbci.co.uk/news/world/rss.xml"
-_PEOPLE = {"Russian": "russia", "Ukrainian": "ukraine", "Israeli": "israel", "Palestinian": "palestinian territory", "Gaza": "gaza", "Iranian": "iran",
-           "Chinese": "china", "Indian": "india", "Pakistani": "pakistan", "Japanese": "japan", "Korean": "south korea", "French": "france",
-           "German": "germany", "Italian": "italy", "Spanish": "spain", "Dutch": "the netherlands", "Turkish": "turkey", "Syrian": "syria",
-           "Lebanese": "lebanon", "Egyptian": "egypt", "Sudanese": "sudan", "Nigerian": "nigeria", "Brazilian": "brazil", "Mexican": "mexico",
-           "Canadian": "canada", "Australian": "australia", "British": "united kingdom", "UK": "united kingdom", "US": "united states",
-           "American": "united states", "White House": "washington", "Kremlin": "moscow", "Trump": "united states", "Afghan": "afghanistan",
-           "Venezuelan": "venezuela", "Greek": "greece", "Polish": "poland", "Swiss": "switzerland", "Swedish": "sweden", "EU": "brussels"}
-_brief_on = threading.Event()
-_gaz = None
-
-
-def _gazetteer():
-    global _gaz
-    if _gaz is None:
-        import world
-        d = json.loads((world.UI / "data" / "places.json").read_text(encoding="utf-8"))
-        g = {r[0]: r[0].lower() for r in d["places"] if r[5] > 1_500_000 and len(r[0]) > 4}
-        g.update({n: n.lower() for n in d["countries"].values() if len(n) > 3 and n != "Georgia"})
-        g.update(_PEOPLE)
-        _gaz = (re.compile(r"\b(" + "|".join(re.escape(k) for k in sorted(g, key=len, reverse=True)) + r")\b"), g)
-    return _gaz
-
-
-def place_in(*texts):
-    """First place a headline is about (country, big city or nationality), or None."""
-    import world
-    rx, g = _gazetteer()
-    for t in texts:
-        for m in rx.finditer(t or ""):
-            p = world._load_places().get(g[m.group(1)])
-            if p:
-                nm = g[m.group(1)].title()
-                return world._hit(nm, p[0], p[1], p[2], min(5.2, p[3]))
-    return None
-
-
-def _headlines(n=4):
-    import world
-    import xml.etree.ElementTree as ET
-    out, used = [], set()
-    for it in ET.fromstring(world.http.get(FEED, timeout=12).content).iter("item"):
-        ti, de, li = (it.findtext(x) or "" for x in ("title", "description", "link"))
-        p = place_in(ti, de)
-        if p and p["name"] not in used:
-            used.add(p["name"])
-            out.append({"title": ti.strip(), "text": de.strip(), "url": li.strip() if li.startswith("https://") else "", "place": p, "src": "BBC News"})
-            if len(out) >= n:
-                break
-    return out
-
-
-def briefing():
-    """Fly past the news and the day's strongest quake while talking. Any new command stops it."""
-    if _brief_on.is_set():
-        return "I'm already on it."
-    import world
-    show("world") or world.open_window()
-    try:
-        news = _headlines()
-    except Exception as e:
-        print("[app] news:", e)
-        news = []
-    steps = [(h, f"{h['place']['name']}. {h['title']}.") for h in news]
-    q = max(world.cached("quakes", 300, world.quakes).get("items") or [], key=lambda x: x[2], default=None)
-    if q and q[2] >= 5:
-        steps.append(({"title": f"Magnitude {q[2]:.1f} earthquake", "text": q[3], "src": "USGS", "url": "",
-                       "place": world._hit(q[3].split(", ")[-1], q[1], q[0], "", 4.5)}, f"The strongest earthquake today was magnitude {q[2]:.1f}, {q[3]}."))
-    if not steps:
-        return "I can't reach the news right now."
-    _brief_on.set()
-    gen0 = A.gen
-
-    def go():
-        try:
-            t0 = time.time()
-            while A.state != "idle" and time.time() - t0 < 25:      # let the intro finish
-                time.sleep(0.2)
-            for card, line in steps:
-                if A.gen != gen0:
-                    return
-                world.push("brief", place=card["place"], card={k: card[k] for k in ("title", "text", "src", "url")})
-                time.sleep(3.6)
-                if A.gen != gen0:
-                    return
-                t1 = time.time()
-                A.say(line)
-                time.sleep(max(1.5, 7 - (time.time() - t1)))      # arrive and read the card before moving on
-            h = home()
-            if A.gen == gen0:
-                world.push("reset")
-                A.say(f"That's the world. Back to you in {h[0]}." if h else "That's the world.")
-        except Exception as e:
-            print("[app] briefing:", e)
-        finally:
-            _brief_on.clear()
-    threading.Thread(target=go, daemon=True).start()
-    n = len(news)
-    return f"World briefing. {n} {'story' if n == 1 else 'stories'} from the BBC." if n else "World briefing. No news feed right now, so just the ground shaking."
-
-
 # ------------------------------------------------------------------ protocols (cues.json)
 ALLOWED = {"island_status": ("text",), "lights": ("action", "colour", "brightness"), "spotify_play": ("query", "kind"), "open_app": ("name",),
            "volume": ("value",), "wait": ("ms",), "desktop": ("action", "value"), "world": ("do", "place", "layer", "on"), "app": ("do", "screen"),
-           "media": ("key",), "youtube": ("query",), "duck": ("target",), "say": ("text",)}
+           "command": ("text",), "media": ("key",), "youtube": ("query",), "duck": ("target",), "say": ("text",)}
 
 
 def protocols() -> list:
@@ -843,7 +784,9 @@ def serve(h, p: str, last: dict):
         return h._file(UI / "app" / m.group(1), MIME[Path(m.group(1)).suffix] + ("" if p.endswith("png") else "; charset=utf-8"))
     act = p[5:]
     if act == "state":
+        import globe
         import songs
+        import takeover
         import updates
         try:
             n = int(q.get("since", 0))
@@ -855,8 +798,14 @@ def serve(h, p: str, last: dict):
         with _lock:
             ev = [e for e in _events if e["seq"] > n and now - e["t"] < 25]
         return h._json({"seq": _seq, "events": ev, "state": A.state, "level": round(min(1, _level * 5), 3), "user": last.get("user", ""),
-                        "reply": last.get("reply", ""), "game": _game, "brief": _brief_on.is_set(),
-                        "update": updates.available(), "song": songs.playing()})
+                        "reply": last.get("reply", ""), "game": _game, "brief": globe._brief_on.is_set(),
+                        "update": updates.available(), "song": songs.playing(), "pc": takeover.status()})
+    if act == "memory":
+        import memory
+        return h._json({"facts": memory.facts()[::-1]})
+    if act == "zones":
+        import globe
+        return h._json({"zones": globe.zones()})
     if act == "vitals":
         return h._json(vitals())
     if act == "checks":
@@ -897,14 +846,7 @@ def serve(h, p: str, last: dict):
     if act == "wall":
         return h._json(wall())
     if act == "weather":
-        import world
-        g = home()
-        if not g:
-            return h._json({})
-        d = world.cached(f"wxh:{g[0]}", 900, lambda: world.http.get("https://api.open-meteo.com/v1/forecast", params={
-            "latitude": g[1], "longitude": g[2], "current": "temperature_2m,apparent_temperature,wind_speed_10m,weather_code",
-            "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max", "forecast_days": 3, "timezone": "auto"}).json())
-        return h._json({"city": g[0], **d})
+        return h._json(weather())
     return h._json({"error": "unknown"}, 404)
 
 
@@ -976,8 +918,29 @@ def _post(act: str, d: dict) -> dict:
             push("nav", screen="world")
             return {"ok": True}
         return {"ok": True, "text": world.run(a)}
+    if act == "pc":
+        import takeover
+        if d.get("do") == "stop":
+            takeover.stop("You told me to stop.")
+            return {"ok": True}
+        t = str(d.get("task") or "").strip()
+        return {"ok": True, "text": takeover.start(t, A) if t else ""}
+    if act == "memory":
+        import memory
+        if d.get("do") == "add":
+            return {"ok": True, "text": memory.add(str(d.get("text") or ""))}
+        if d.get("do") == "clear":
+            memory.clear()
+        else:
+            memory.remove(d.get("id"))
+        return {"ok": True}
+    if act == "zones":
+        import globe
+        globe.unwatch(d.get("id"))
+        return {"ok": True}
     if act == "briefing":
-        return {"ok": True, "text": briefing()}
+        import globe
+        return {"ok": True, "text": globe.briefing()}
     if act == "lights":
         import lights
         which = str(d.get("which") or "")
@@ -1019,6 +982,8 @@ def _post(act: str, d: dict) -> dict:
         if isinstance(d.get("hands_speed"), (int, float)):
             d["hands_speed"] = max(0.4, min(2.5, float(d["hands_speed"])))
         if "hands_flip" in d and d["hands_flip"] not in ("", "turned", "mirror", "upside"):
+            raise ValueError("unknown")
+        if d.get("pc_brain", "haiku") not in ("haiku", "sonnet") or d.get("deep_brain", "haiku") not in ("haiku", "sonnet"):
             raise ValueError("unknown")
         if isinstance(d.get("hands_host"), str):
             import hands

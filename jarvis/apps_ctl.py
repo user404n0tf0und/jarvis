@@ -3,7 +3,6 @@
 Steam: find the game's app id (installed games first, else the Steam store search) and use steam:// links,
 so Steam itself starts or installs it. Discord: focus the window and use Discord's own shortcuts
 (mute, deafen, Ctrl+K to jump to a server, channel or DM)."""
-import ctypes
 import json
 import os
 import re
@@ -11,6 +10,8 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from inputs import press, type_text
 
 STEAM_DIRS = [r"C:\Program Files (x86)\Steam", r"C:\Program Files\Steam"]
 
@@ -89,59 +90,13 @@ def steam(action: str, game: str = "") -> str:
     return f"Starting {real}." if have else f"{real} isn't on your PC yet, Steam will ask if you want to install it."
 
 
-# ------------------------------------------------------------------ keyboard (SendInput)
-if hasattr(ctypes, "windll"):
-    U = ctypes.windll.user32
-else:
-    U = None
-
-VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "enter": 0x0D, "esc": 0x1B, "k": 0x4B, "m": 0x4D, "d": 0x44}
-
-
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", ctypes.c_ushort), ("wScan", ctypes.c_ushort), ("dwFlags", ctypes.c_ulong),
-                ("time", ctypes.c_ulong), ("dwExtraInfo", ctypes.c_void_p)]
-
-
-class INPUT(ctypes.Structure):
-    class _U(ctypes.Union):
-        _fields_ = [("ki", KEYBDINPUT), ("pad", ctypes.c_byte * 32)]
-    _anonymous_ = ("u",)
-    _fields_ = [("type", ctypes.c_ulong), ("u", _U)]
-
-
-def _send(vk=0, scan=0, flags=0):
-    i = INPUT(type=1)
-    i.ki = KEYBDINPUT(vk, scan, flags, 0, None)
-    U.SendInput(1, ctypes.byref(i), ctypes.sizeof(INPUT))
-
-
-def hotkey(*keys):
-    for k in keys:
-        _send(VK[k])
-    for k in reversed(keys):
-        _send(VK[k], flags=2)
-
-
-def type_text(text):
-    for ch in text:
-        _send(scan=ord(ch), flags=4)
-        _send(scan=ord(ch), flags=4 | 2)
-        time.sleep(0.01)
-
-
 def _focus(app):
     import windows
     hwnd = windows.find(app)
-    if not hwnd:
+    if not hwnd or not windows.focus(hwnd):
         return False
-    U.ShowWindow(hwnd, 9)
-    # Windows only lets a background process take focus right after a key event
-    _send(VK["alt"])
-    _send(VK["alt"], flags=2)
-    U.SetForegroundWindow(hwnd)
-    time.sleep(0.35)
-    return U.GetForegroundWindow() == hwnd
+    time.sleep(0.25)
+    return True
 
 
 # ------------------------------------------------------------------ Discord
@@ -161,19 +116,67 @@ def discord(action: str, target: str = "") -> str:
     if not _focus("discord"):
         return "I can't bring Discord to the front."
     if action == "mute":
-        hotkey("ctrl", "shift", "m")
+        press("ctrl+shift+m")
         return "Discord muted or unmuted."
     if action == "deafen":
-        hotkey("ctrl", "shift", "d")
+        press("ctrl+shift+d")
         return "Discord deafened or undeafened."
     if action == "goto" and target:
-        hotkey("ctrl", "k")
+        press("ctrl+k")
         time.sleep(0.4)
         type_text(target)
         time.sleep(0.8)
-        hotkey("enter")
+        press("enter")
         return f"Going to {target} on Discord."
     if action == "dms":
         os.startfile("discord://-/channels/@me")
         return None
+    return None
+
+
+# ------------------------------------------------------------------ anything that is installed
+_start, _start_t = [], 0.0
+
+
+def installed(fresh=False) -> list:
+    """Everything in the Start menu, Store apps included: [(name, id)]."""
+    global _start, _start_t
+    if _start and not fresh and time.time() - _start_t < 3600:
+        return _start
+    import subprocess
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"],
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=25, creationflags=0x08000000)
+        rows = json.loads(r.stdout or "[]")
+        _start, _start_t = [(x["Name"], x["AppID"]) for x in (rows if isinstance(rows, list) else [rows])], time.time()
+    except Exception as e:
+        print("[apps] Start menu:", type(e).__name__, str(e)[:120])
+    return _start
+
+
+def match(name: str, rows):
+    from rapidfuzz import fuzz
+    want, best = _norm(name), None
+    for n, i in rows:
+        r = _norm(n)
+        if not r or re.search(r"\b(?:uninstall|readme|help|manual|website|release notes)\b", r):
+            continue
+        s = 100 if r == want else 92 if r.startswith(want + " ") else 86 if len(want) > 3 and f" {want} " in f" {r} " else fuzz.ratio(want, r)
+        if s >= 80 and (not best or s - len(r) / 200 > best[0]):
+            best = (s - len(r) / 200, n, i)
+    return best and best[1:]
+
+
+def launch(name: str):
+    """Start anything that's on this PC by name. Returns its real name, or None."""
+    hit = match(name, installed()) or match(name, installed(True))
+    if hit:
+        import subprocess
+        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + hit[1]])
+        return hit[0]
+    games = installed_games()
+    hit = match(name, list(games.items()))
+    if hit:
+        os.startfile(f"steam://rungameid/{hit[1]}")
+        return hit[0]
     return None

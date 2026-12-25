@@ -44,6 +44,14 @@ Check '12 dock places' (@(Get-ChildItem "$skin\@Resources\Dock2" -Recurse -File 
 Check 'Rainmeter runs' ([bool](Get-Process Rainmeter -ErrorAction SilentlyContinue))
 $rm = "$env:APPDATA\Rainmeter\Rainmeter.log"; if (Test-Path $rm) { Get-Content $rm | Select-String 'ERRO' | Select-Object -First 8 }
 
+'== PC control'
+Copy-Item "$PSScriptRoot\..\tests" "$dir\tests" -Recurse; Copy-Item "$dir\app.json" "$dir\app.json.keep"
+$env:PYTHONUTF8 = '1'; $pc = @(& "$dir\venv\Scripts\python.exe" "$dir\tests\windows_check.py" "$env:TEMP\pc" 2>&1 | ForEach-Object { "$_" }); $pc
+Check 'PC control works' ($pc[-1] -eq 'All PC checks passed.')
+$pc = @(& "$dir\venv\Scripts\python.exe" "$dir\tests\test_phrases.py" 2>&1 | ForEach-Object { "$_" }); $pc | Select-Object -Last 5
+Check 'every phrase in the list works' ($LASTEXITCODE -eq 0)
+Remove-Item "$dir\tests" -Recurse -Force; Move-Item "$dir\app.json.keep" "$dir\app.json" -Force; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
+
 '== start the app'
 Start-Process "$dir\venv\Scripts\pythonw.exe" "`"$dir\jarvis\app.py`"" -WorkingDirectory $dir
 for ($i = 0; $i -lt 90 -and -not (Up 'http://127.0.0.1:8766/ping'); $i++) { Start-Sleep 2 }

@@ -88,13 +88,125 @@ def _start(sp, dev, **kw):
         sp.start_playback(device_id=dev, **kw)
 
 
+def song() -> str:
+    """What the Spotify app plays, read from its window title: 'Artist - Song'. Works without any login."""
+    try:
+        import windows
+        w = next((w for w in windows.everything() if w["exe"] == "spotify.exe"), None)
+        return w["title"] if w and " - " in w["title"] else ""
+    except Exception:
+        return ""
+
+
+def _keys(*combo) -> bool:
+    """Press something in the Spotify app and go back to where you were."""
+    import inputs
+    import windows
+    was, h = windows.front(), windows.find("spotify")
+    if not h or not windows.focus(h):
+        return False
+    time.sleep(.25)
+    for k in combo:
+        if callable(k):
+            k()
+        else:
+            inputs.press(k)
+        time.sleep(.12)
+    if was and was["hwnd"] != h:
+        time.sleep(.15)
+        windows.focus(was["hwnd"])
+    return True
+
+
+def play_by_hand(query: str) -> bool:
+    """Without the Spotify API: his own quick search in the app, Ctrl+K, and Shift+Enter to play the best hit."""
+    import inputs
+    import windows
+    if not windows.find("spotify"):
+        os.startfile("spotify:")
+        for _ in range(24):
+            time.sleep(.5)
+            if windows.find("spotify"):
+                time.sleep(2.5)
+                break
+        else:
+            return False
+    before = song()
+    if not _keys("ctrl+k", "ctrl+a", lambda: inputs.type_text(query), lambda: time.sleep(1.3), "shift+enter", lambda: time.sleep(.3), "esc"):
+        return False
+    for _ in range(12):
+        time.sleep(.25)
+        if song() and song() != before:
+            return True
+    return bool(song())
+
+
+def do(what: str, query: str = "") -> str:
+    """The small things: what's this, like it, shuffle, repeat, queue."""
+    if what == "now":
+        n = song()
+        if n:
+            a, _, s = n.partition(" - ")
+            return f"{s} by {a}."
+        n = now_playing()
+        return n + "." if n else "Nothing is playing on Spotify."
+    if what == "like":
+        return "Added to your liked songs." if _keys("alt+shift+b") else "Spotify isn't open."
+    if what == "resume":
+        import inputs
+        import windows
+        if song():
+            return None
+        if not windows.find("spotify"):
+            os.startfile("spotify:")
+            for _ in range(20):
+                time.sleep(.5)
+                if windows.find("spotify"):
+                    time.sleep(3)
+                    break
+        inputs.press("playpause")
+        return None
+    sp = client(interactive=False)
+    try:
+        if what.startswith("shuffle"):
+            if sp:
+                sp.shuffle(what.endswith("on"))
+                return "Shuffle is on." if what.endswith("on") else "Shuffle is off."
+        elif what.startswith("repeat"):
+            if sp:
+                sp.repeat("track" if what.endswith("on") else "off")
+                return "On repeat." if what.endswith("on") else "Repeat is off."
+        elif what == "liked":
+            if sp:
+                _start(sp, _device(sp), context_uri=f"spotify:user:{sp.current_user()['id']}:collection")
+                return "Your liked songs."
+        elif what == "queue" and sp:
+            t = sp.search(q=query, type="track", limit=1)["tracks"]["items"]
+            if not t:
+                return f"I can't find {query}."
+            sp.add_to_queue(t[0]["uri"])
+            return f"{t[0]['name']} is up next."
+    except Exception as e:
+        print("[spotify]", what, "through the API failed:", str(e)[:160])
+    if what.startswith("shuffle"):
+        return "I pressed shuffle." if _keys("ctrl+s") else "Spotify isn't open."
+    if what.startswith("repeat"):
+        return "I pressed repeat." if _keys("ctrl+r") else "Spotify isn't open."
+    if what == "liked":
+        os.startfile("spotify:collection")
+        return "Here they are. Press play once, Spotify doesn't let me."
+    return "I need Spotify linked for that."
+
+
 def play(query: str, kind: str = "any") -> str:
     """Play something. kind: artist | track | album | playlist | any. Returns a short spoken note."""
     query = (query or "").strip()
     sp = client()
     if sp is None:
+        if play_by_hand(query):
+            return f"Playing {query}."
         os.startfile("spotify:search:" + quote(query))
-        return f"Opened Spotify search for {query}. Add a Spotify client ID in Setup-Jarvis to let me press play."
+        return f"Here's {query} on Spotify."
     try:
         kinds = {"artist": "artist", "track": "track", "song": "track", "album": "album",
                  "playlist": "playlist"}.get(kind, "")
@@ -139,6 +251,8 @@ def play(query: str, kind: str = "any") -> str:
         print("[spotify] play failed:", msg)
         if "PREMIUM" in msg.upper():
             return "Spotify says this needs Premium."
+        if play_by_hand(query):
+            return f"Playing {query}."
         os.startfile("spotify:search:" + quote(query))
         return f"Spotify didn't take the command, so I opened the search for {query}."
 

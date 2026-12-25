@@ -3,7 +3,6 @@
 On purpose there is nothing here that looks people up. The reverse image search looks for the same picture, not the same face,
 the picture AI is told not to name people or find homes, and the username check only says free or taken.
 """
-import hashlib
 import io
 import json
 import os
@@ -134,6 +133,15 @@ def strip(d):
 SITES = {"tineye": ("https://tineye.com/", "https://tineye.com/search?url="), "lens": ("https://images.google.com/", "https://lens.google.com/uploadbyurl?url=")}
 
 
+def to_clipboard(path):
+    """Put a picture on the clipboard."""
+    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$i=[System.Drawing.Image]::FromFile($env:JARVIS_PIC);"
+          "[System.Windows.Forms.Clipboard]::SetDataObject((New-Object System.Windows.Forms.DataObject([System.Windows.Forms.DataFormats]::Bitmap,$i)),$true);$i.Dispose()")
+    r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], env={**os.environ, "JARVIS_PIC": str(path)}, capture_output=True, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode:
+        raise ValueError("I couldn't put the picture on your clipboard.")
+
+
 def reverse(d):
     """These sites have no free door for programs, so Jarvis puts the picture on the clipboard and opens the site."""
     import web
@@ -148,11 +156,7 @@ def reverse(d):
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(_png(data, 1600))
-        ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;$i=[System.Drawing.Image]::FromFile($env:JARVIS_PIC);"
-              "[System.Windows.Forms.Clipboard]::SetDataObject((New-Object System.Windows.Forms.DataObject([System.Windows.Forms.DataFormats]::Bitmap,$i)),$true);$i.Dispose()")
-        r = subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps], env={**os.environ, "JARVIS_PIC": tmp}, capture_output=True, timeout=20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        if r.returncode:
-            raise ValueError("I couldn't put the picture on your clipboard.")
+        to_clipboard(tmp)
     finally:
         try:
             os.unlink(tmp)

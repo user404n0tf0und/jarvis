@@ -12,6 +12,9 @@ app.json
 songs.json
 songs/
 modes.json
+memory.json
+zones.json
+layouts.json
 claude_path.txt
 config.bak.json
 logs/

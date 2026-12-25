@@ -34,8 +34,15 @@ class OutOfQuota(Exception):
 
 CLAUDE_API = "https://api.anthropic.com/v1"
 # prices in USD per million tokens (input, output), for the spend counter
-CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-5": (4.0, 20.0)}
+CLAUDE_PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.0, 10.0), "claude-sonnet-5-5": (2.0, 10.0), "claude-opus-5-6": (4.0, 20.0), "claude-opus-5-5": (4.0, 20.0)}
 claude_spend = {"calls": 0, "in": 0, "out": 0, "usd": 0.0, "model": "", "error": ""}
+
+
+def spent(model, tin, tout):
+    """Keep the spend counter up to date."""
+    pin, pout = CLAUDE_PRICES.get(model, (0.10, 0.50))
+    claude_spend.update(calls=claude_spend["calls"] + 1, model=model, error="", **{"in": round(claude_spend["in"] + tin), "out": claude_spend["out"] + tout,
+                                                                                  "usd": round(claude_spend["usd"] + (tin * pin + tout * pout) / 1e6, 5)})
 
 
 def load_claude_key() -> str:
@@ -95,8 +102,8 @@ class Groq:
         return bool(self.key)
 
     # ---- Claude (paid, cheap Haiku): first choice for commands --------------------
-    def _claude_decide(self, messages: list, tools: list):
-        """Claude through its OpenAI-compatible endpoint. Returns (text, calls, model) or None to fall back."""
+    def _claude_decide(self, messages: list, tools: list, hard: int = 1):
+        """Returns (text, calls, model) or None to fall back."""
         if not self.claude_on or time.time() < self.claude_down_until:
             return None
         try:
@@ -106,12 +113,23 @@ class Groq:
         except Exception:
             pass
         # Claude 5 models refuse temperature < 1 here, and thinking is on by default: leave both out
-        body = {"model": self.claude_model, "messages": messages, "tools": tools, "tool_choice": "auto",
-                "max_tokens": 1500}
+        model = self.claude_model
+        if hard == 2:
+            try:
+                import appapi
+                import vision
+                model = vision.MODELS[appapi.conf()["deep_brain"]]
+            except Exception:
+                pass
+        # his own API and not the OpenAI look-alike: only here "effort" does something, and that decides how fast he is
+        body = {"model": model, "max_tokens": (900, 1800, 8000)[hard], "system": "\n".join(m["content"] for m in messages if m["role"] == "system"),
+                "messages": [{"role": m["role"], "content": m["content"]} for m in messages if m["role"] in ("user", "assistant") and str(m["content"]).strip()],
+                "output_config": {"effort": ("low", "low", "high")[hard]}}
+        if tools:
+            body["tools"] = [{"name": t["function"]["name"], "description": t["function"]["description"], "input_schema": t["function"]["parameters"]} for t in tools]
         try:
-            r = self.claude_http.post(CLAUDE_API + "/chat/completions", json=body,
-                                      headers={"Authorization": f"Bearer {self.claude_key}",
-                                               "x-api-key": self.claude_key, "anthropic-version": "2023-06-01"})
+            r = self.claude_http.post(CLAUDE_API + "/messages", json=body, timeout=httpx.Timeout(45.0 if hard == 2 else 20.0, connect=6.0),
+                                      headers={"x-api-key": self.claude_key, "anthropic-version": "2023-06-01"})
         except Exception as e:
             claude_spend["error"] = str(e)[:200]
             self.claude_down_until = time.time() + 60
@@ -133,21 +151,10 @@ class Groq:
             return None
         data = r.json()
         u = data.get("usage") or {}
-        pin, pout = CLAUDE_PRICES.get(self.claude_model, (0.10, 0.50))
-        ti, to = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
-        claude_spend.update(calls=claude_spend["calls"] + 1, model=self.claude_model, error="",
-                            **{"in": claude_spend["in"] + ti, "out": claude_spend["out"] + to,
-                               "usd": round(claude_spend["usd"] + (ti * pin + to * pout) / 1e6, 5)})
-        msg = data["choices"][0]["message"]
-        calls = []
-        for tc in msg.get("tool_calls") or []:
-            fn = tc.get("function", {})
-            try:
-                args = json.loads(fn.get("arguments") or "{}")
-            except Exception:
-                args = {}
-            calls.append((fn.get("name", ""), args))
-        return (msg.get("content") or "").strip(), calls, self.claude_model
+        spent(model, int(u.get("input_tokens") or 0), int(u.get("output_tokens") or 0))
+        rows = data.get("content") or []
+        return ("".join(b.get("text", "") for b in rows if b.get("type") == "text").strip(),
+                [(b.get("name", ""), b.get("input") or {}) for b in rows if b.get("type") == "tool_use"], model)
 
     def _headers(self):
         return {"Authorization": f"Bearer {self.key}"}
@@ -173,21 +180,22 @@ class Groq:
         print(f"[groq] {model} rate limited, parked for {int(wait)}s")
 
     # ---- chat with tools ----------------------------------------------------------
-    def decide(self, messages: list, tools: list):
-        """Returns (text, tool_calls, model). tool_calls: list of (name, args dict)."""
-        res = self._claude_decide(messages, tools)
+    def decide(self, messages: list, tools: list, hard: int = 1):
+        """Returns (text, tool_calls, model). tool_calls: list of (name, args dict). hard: 0 quick, 1 normal, 2 think about it."""
+        res = self._claude_decide(messages, tools, hard)
         if res is not None:
             return res
         if not self.key:
             return self._extra_decide(messages, tools, "no Groq key")
         last_err = "connection refused by Groq" if self.refused() else None
-        for model in self.models:
+        order = sorted(self.models, key=lambda m: "120b" not in m) if hard == 2 else self.models        # the big one first when it matters
+        for model in order:
             if self.refused() or not self._usable(model):
                 continue
-            body = {"model": model, "messages": messages, "tools": tools,
-                    "tool_choice": "auto", "temperature": 0.5, "max_completion_tokens": 400}
+            body = {"model": model, "messages": messages, "temperature": 0.5, "max_completion_tokens": (300, 500, 3000)[hard],
+                    **({"tools": tools, "tool_choice": "auto"} if tools else {})}
             if model.startswith("openai/gpt-oss"):
-                body["reasoning_effort"] = "low"
+                body["reasoning_effort"] = "medium" if hard == 2 else "low"
             if model.startswith("qwen/"):
                 body["reasoning_format"] = "hidden"
             try:

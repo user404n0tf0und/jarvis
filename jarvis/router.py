@@ -14,7 +14,7 @@ NORMAL_PHRASES = [
     "engage the safeties", "stand down",
 ]
 YES = {"yes", "yeah", "yep", "yup", "sure", "confirm", "do it", "go ahead", "ja", "jawel",
-       "doe maar", "affirmative", "okay do it"}
+       "doe maar", "affirmative", "okay do it", "ok", "okay", "please do", "yes please"}
 NO = {"no", "nope", "cancel", "stop", "never mind", "nevermind", "nee", "abort", "negative"}
 
 NUM_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
@@ -67,7 +67,7 @@ def route(text: str, cfg: dict, mode: str, pending: bool) -> Intent:
         return Intent("empty")
 
     if pending:
-        if t in YES or (words and words[0] in {"yes", "yeah", "yep", "ja", "sure", "confirm"}):
+        if t in YES or (words and len(words) <= 5 and words[0] in {"yes", "yeah", "yep", "ja", "sure", "confirm", "okay", "ok"}):
             return Intent("confirm_yes")
         if t in NO or (words and words[0] in {"no", "nope", "nee", "cancel"}):
             return Intent("confirm_no")
@@ -79,7 +79,7 @@ def route(text: str, cfg: dict, mode: str, pending: bool) -> Intent:
         if any(_has(t, p) for p in NORMAL_PHRASES):
             return Intent("mode", mode="normal")
 
-    found = _match_command(t, words, cfg)
+    found = _match_command(t, words, cfg, text)
     if found is not None:
         if mode == "wild":
             return Intent("blocked", reply="I'm chat only in wild mode. Say normal mode first.")
@@ -91,25 +91,66 @@ def _act(*actions, reply="", confirm=False, prompt="") -> Intent:
     return Intent("actions", actions=list(actions), reply=reply, confirm=confirm, prompt=prompt)
 
 
-def _match_command(t: str, words: list, cfg: dict):
-    # 0) the app's own screens, mini mode, world briefing
+def _safe(name, fn):
+    """One broken module must not take the others down with it."""
     try:
-        import appapi
-        ap = appapi.parse(t)
+        return fn()
     except Exception as e:
-        print("[app] parse:", e)
-        ap = None
+        print(f"[{name}] parse: {type(e).__name__}: {e}")
+        return None
+
+
+MUSIC = r"(?:the |this |that |my )?(?:music|song|track|spotify|video|playback|it|this|that)"
+SPOTIFY = {
+    "now": r"what(?:'s| is| s) (?:this song|playing|this track|this called|the name of this song|on)(?: right now| now| on spotify)?|(?:what|which) (?:song|track|music) (?:is|'s) (?:this|that|playing)(?: right now| now)?|who (?:sings|made|is) this(?: song)?|name (?:of )?(?:this|that) song",
+    "like": r"(?:like|love|save|heart|favou?rite) (?:this|that|the) (?:song|track|one)|add (?:this|it)(?: song)? to my (?:liked|favou?rite)(?: songs)?|i (?:like|love) this(?: song| one)?",
+    "shuffle_on": r"shuffle(?: (?:on|my music|the music|it|everything))?|(?:turn on|enable) shuffle", "shuffle_off": r"shuffle off|(?:turn off|disable|stop) shuffl(?:e|ing)",
+    "repeat_on": r"repeat (?:this|the|that)(?: song| track| one)?|(?:put (?:this|it) on|turn on) repeat|loop (?:this|it)(?: song)?", "repeat_off": r"(?:repeat|loop) off|(?:turn off|stop) (?:repeat(?:ing)?|loop(?:ing)?)",
+    "liked": r"play (?:my )?(?:liked songs|likes|favou?rites|favou?rite songs)", "resume": r"play (?:some |my |the |us some )?(?:music|songs?|tunes|something|spotify)|(?:put|turn) (?:some |the )?music on|music(?: on| please)?",
+}
+
+
+def _match_command(t: str, words: list, cfg: dict, raw: str = ""):
+    # 0) the app's own screens, mini mode, world briefing
+    import appapi
+    import globe
+    import memory
+    import pc
+    import think
+    import world
+    if t in ("open", "show", "start", "open up") and re.search(r"\w+\W+\w", raw):       # "open Jarvis": the name itself was cut off
+        return _act({"type": "app", "do": "nav", "screen": "home"})
+    p = _safe("pc", lambda: pc.wheel(t, raw))
+    if p:
+        return _act(p)
+    g = _safe("globe", lambda: globe.parse(t))
+    if g:
+        return _act(g)
+    ap = _safe("app", lambda: appapi.parse(t))
     if ap:
         return _act(ap)
     # JARVIS World: globe, cameras, flights, ships, radio, attack map
-    try:
-        import world
-        w = world.parse(t)
-    except Exception as e:
-        print("[world] parse:", e)
-        w = None
+    w = _safe("world", lambda: world.parse(t))
     if w:
         return _act(w)
+
+    m = _safe("memory", lambda: memory.parse(t, raw))
+    if m:
+        q = pc.risk(m)
+        return _act(m, confirm=bool(q), prompt=q or "")
+    for do, rx in SPOTIFY.items():
+        if re.fullmatch(rx, t):
+            return _act({"type": "spotify", "do": do})
+    m = re.fullmatch(r"(?:queue|add to (?:the |my )?queue|put in the queue|play next) (.+)|(?:queue up|add) (.+) (?:to (?:the |my )?queue|next)", t)
+    if m:
+        return _act({"type": "spotify", "do": "queue", "query": m.group(1) or m.group(2)})
+    p = _safe("pc", lambda: pc.parse(t, raw, cfg))
+    if p:
+        q = _safe("pc", lambda: pc.risk(p))
+        return _act(p, confirm=bool(q), prompt=q or "")
+    say = _safe("think", lambda: think.quick(t, raw, cfg.get("assistant_name", "Jarvis")))
+    if say:
+        return _act({"type": "say", "text": say})
 
     # 6y) steam & discord
     if "steam" in t:
@@ -138,7 +179,7 @@ def _match_command(t: str, words: list, cfg: dict):
     for m in cfg.get("macros", []):
         for p in m.get("phrases", []):
             pn = normalize(p, [cfg.get("assistant_name", "Nova")] + list(cfg.get("name_aliases", [])))
-            if len(words) > len(pn.split()) + 4:
+            if len(words) > len(pn.split()) + 4 or len(t) < len(pn) * .6:
                 continue
             score = fuzz.WRatio(t, pn)
             if score >= 88 and (best is None or score > best[0]):
@@ -157,23 +198,17 @@ def _match_command(t: str, words: list, cfg: dict):
             mult = {"second": 1, "minute": 60, "hour": 3600}[m.group(2)]
             return _act({"type": "timer", "seconds": n * mult})
 
-    # 3) volume
-    m = re.search(r"\bvolume (?:to|at) (\d{1,3})\b", t) or re.search(r"\bset (?:the )?volume (\d{1,3})\b", t)
-    if m:
-        return _act({"type": "volume", "set": min(100, int(m.group(1)))})
-    if re.search(r"\b(?:volume up|louder|turn (?:it|the volume) up|raise the volume)\b", t):
-        return _act({"type": "volume", "delta": 10})
-    if re.search(r"\b(?:volume down|quieter|turn (?:it|the volume) down|lower the volume)\b", t):
-        return _act({"type": "volume", "delta": -10})
-    if re.fullmatch(r"(?:mute|unmute)(?: the)?(?: sound| volume| audio| pc)?", t):
-        return _act({"type": "media", "key": "volume mute"})
-
     # 4) media keys
-    if re.fullmatch(r"(?:play|resume|pause|stop|play pause|(?:pause|stop|resume|play) (?:the )?music)", t):
+    if re.fullmatch(rf"(?:play|resume|pause|stop|continue|unpause|play pause)|(?:pause|stop|resume|play|continue|unpause) {MUSIC}|(?:shut up|stop) spotify|music off", t):
         return _act({"type": "media", "key": "play/pause media"})
-    if re.fullmatch(r"(?:next|skip)(?: the)?(?: song| track)?", t):
+    if re.fullmatch(r"(?:next|skip)(?: (?:the|this|that|it))?(?: (?:song|track|one|video|please))?|next one|(?:i don'?t like|i hate) this(?: song| one)?|(?:play )?something else|(?:play )?(?:a|another) (?:different )?(?:song|one)", t):
         return _act({"type": "media", "key": "next track"})
-    if re.fullmatch(r"(?:previous|last|go back)(?: song| track)?", t):
+    m = re.fullmatch(r"skip (\w+) (?:songs?|tracks?)", t)
+    if m and _amount(m.group(1)):
+        return _act(*[{"type": "media", "key": "next track"}] * min(10, _amount(m.group(1))))
+    if re.fullmatch(r"(?:previous|last|go back)(?: (?:a |one )?(?:song|track|one))?|(?:play )?(?:the )?(?:previous|last) (?:song|track|one)(?: again)?", t):
+        return _act({"type": "media", "key": "previous track"}, {"type": "media", "key": "previous track"})
+    if re.fullmatch(r"(?:restart|replay) (?:the |this )?(?:song|track)|(?:play )?(?:it|this|the song|this song) from the (?:start|beginning)|(?:play )?(?:that|this) (?:song )?again|start (?:this|the) song over", t):
         return _act({"type": "media", "key": "previous track"})
 
     # 5) info
@@ -184,10 +219,6 @@ def _match_command(t: str, words: list, cfg: dict):
     if re.search(r"\b(?:gpu|graphics card|video card) (?:temp|temperature)\b|\bhow hot\b|"
                  r"\b(?:hardware|system) status\b|\bhow is my (?:pc|computer|gpu)\b", t):
         return _act({"type": "hw_status"})
-
-    # 6) lock
-    if re.search(r"\block (?:the |my )?(?:pc|computer|screen|workstation)\b", t):
-        return _act({"type": "lock"}, confirm=True, prompt="Lock the computer?")
 
     # 7) open / launch (any target), start / run (only if it is a known app)
     # upgrade an existing project: "voeg een grid toe aan de snake game", "add a highscore to snake",

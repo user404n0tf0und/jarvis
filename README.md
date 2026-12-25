@@ -1,6 +1,6 @@
 # JARVIS
 
-A voice assistant for Windows with its own app: talk to it, fly around a live globe with 38 layers, watch public cameras, control your lamps and Spotify, give every moment its own movie song, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
+A voice assistant for Windows with its own app: talk to it, fly around a live globe with 38 layers, watch public cameras, control your whole PC by voice, let him take over the mouse himself, run your lamps and Spotify, give every moment its own movie song, and let it build small projects for you. Comes with the NOTFOUND desktop: an animated Rainmeter suite with an island, a dock and widgets.
 
 ![Home screen](docs/img/home.jpg)
 
@@ -31,20 +31,21 @@ Something wrong? **[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)**
 | Visual C++ and WebView2 | microsoft.com | if you don't have them |
 | Python packages, exact versions | pypi.org | always, in JARVIS' own folder |
 | Voice (Kokoro) and wake word (openWakeWord) | github.com | always |
+| Fast speech recognition (Parakeet, 490 MB) | github.com | later, by itself, when Groq can't be used |
 | Rainmeter 5.0.1 and two plugins | github.com | only with the NOTFOUND desktop |
 
 Programs are checked before they run: by digital signature, or by a fixed SHA-256 code. Python packages are locked to exact versions. The installer never asks for keys or passwords.
 
 ## Private by design
 
-Your keys, lamps, songs, settings and conversation history stay in the JARVIS folder on your PC. `.gitignore` keeps them out of this repository. What you say goes to the AI service you gave a key for.
+Your keys, lamps, songs, settings and conversation history stay in the JARVIS folder on your PC. `.gitignore` keeps them out of this repository. What you say goes to the AI service you gave a key for. Pictures of your screen only go there when you ask about your screen or let him use your PC, and only after you said yes once.
 
 ## Screens
 
 | | |
 |---|---|
 | ![World](docs/img/world.jpg) | ![Lights](docs/img/lights.jpg) |
-| ![Protocols](docs/img/protocols.jpg) | |
+| ![Routines](docs/img/protocols.jpg) | ![War room](docs/img/war.jpg) |
 
 The screenshots show test data.
 

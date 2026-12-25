@@ -165,6 +165,7 @@ header p { margin: 2px 0 0; color: var(--dim); font-size: 13px; }
 import * as ML from "/world/lib/maplibre-gl.mjs";
 import * as CP from "/world/lib/cockpit.mjs";
 import * as MORE from "/world/lib/more.mjs";
+import * as WAR from "/world/lib/war.mjs";
 ML.setWorkerUrl("/world/lib/maplibre-gl-worker.mjs");
 const $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
 const get = async (u, o) => (await fetch(u, { cache: "no-store", ...o })).json();
@@ -469,7 +470,7 @@ const DO = {
   layer: async c => { layer(c.layer, c.on); if (c.on && c.place) { await travel({ ...c.place, zoom: Math.min(c.place.zoom, 9) }); load(c.layer); } else if (c.on && c.layer === "attacks") attackPanel(); },
   tool: c => more.tool(c), card: c => more.card(c), report: c => more.report(c), look: c => more.look(c), directions: c => { ++trip; closeCam(); more.directions(c); },
   cams_moved: () => { if (on.cams) load("cams"); }, cockpit: () => cockpit(), cockpit_close: () => CP.close(),
-  attacks: attackPanel, radio_map: () => { layer("radio", true); home(); },
+  war: c => room.war(c), zones: c => room.zones(c), attacks: attackPanel, radio_map: () => { layer("radio", true); home(); },
   radio: async c => { list = c.stations; tries.n = 0; layer("radio", true); tune(0); closeCam(); await travel({ ...c.place, zoom: Math.min(c.place.zoom, 11) }); }, radio_next: () => $("rNx").click(), radio_stop: stopRadio,
   iss: async c => { layer("iss", true); await travel(c.place); },
   track: async c => { layer("flights", true); if (!await travel(c.place)) return; last.flights = 0; for (let i = 0; i < 8; i++) { await load("flights"); if (raw.flights?.some(x => x.id === c.hex)) return flightInfo(c.hex, true, c.cockpit); await sleep(1500); } toast("Lost the signal of this plane"); },
@@ -568,6 +569,7 @@ const click = { cams: p => pick(p.id), camsC: (p, e) => { orbit = false; move({ 
 const order = ["cams", "flights", "ships", "iss", "radio", "camsC", "quakes"];
 for (const k in LY) LY[k].b.setAttribute("aria-pressed", !!on[k]);
 more = MORE.setup({ ML, map, $, el, get, put, info, move, travel, toast, layer, LY, on, raw, count, PT, FC, km, dist, click, order, icon, unfold, font, showCam, dropTrip, load, task, sweep, calm, APP, great, dropped, before, paused: () => paused || !!cp, stop: () => { ++trip; unaim(); orbit = false; trackHex = ""; } });
+const room = WAR.setup({ map, $, el, get, layer, on, travel, unfold, put, calm, km, order, font, ready: mapReady, paused: () => paused || !!cp });
 map.on("click", e => { if (before.some(f => f(e))) return; const hit = map.queryRenderedFeatures([[e.point.x - 5, e.point.y - 5], [e.point.x + 5, e.point.y + 5]], { layers: order }); hit.sort((a, b) => order.indexOf(a.layer.id) - order.indexOf(b.layer.id)); if (hit[0]) click[hit[0].layer.id](hit[0].properties, e); });
 let wide = true;
 let hov = 0; map.on("mousemove", e => { const n = performance.now(); if (n - hov < 80) return; hov = n; map.getCanvas().style.cursor = map.queryRenderedFeatures(e.point, { layers: order }).length ? "pointer" : ""; });

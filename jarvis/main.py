@@ -1,15 +1,11 @@
 """JARVIS: background voice assistant with a Rainmeter widget. Run with Start-Jarvis.bat."""
-import asyncio
 import json
 import os
 import re
 import queue
-import subprocess
 import sys
 import threading
 import time
-import webbrowser
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
@@ -32,9 +28,9 @@ import agent  # noqa: E402
 import desktop  # noqa: E402
 from groq_brain import Groq, OutOfQuota  # noqa: E402
 from wake import WakeWord  # noqa: E402
-import stats  # noqa: E402
 from llm import Ollama  # noqa: E402
-from router import route  # noqa: E402
+import commands  # noqa: E402
+import think  # noqa: E402
 from stt import STT  # noqa: E402
 from textutil import chunks, clean_for_speech, guess_lang, pop_sentences  # noqa: E402
 from tts import TTS  # noqa: E402
@@ -143,6 +139,7 @@ class Assistant:
         self.stt = STT(cfg.get("stt", {}))
         self.tts = TTS(cfg.get("tts", {}))
         self.voice_warned = False
+        self.dictating = False
 
     # ---- events to the UI ------------------------------------------------------
     def set_state(self, state: str, gen=None):
@@ -210,6 +207,17 @@ class Assistant:
         if self.state in ("idle",):
             self._island_text = ""
             self.toggle(auto=True)
+
+    def listen_soon(self):
+        """Listen as soon as he is done talking, for an answer to his own question."""
+        def go():
+            time.sleep(0.6)
+            for _ in range(300):
+                if self.state == "idle":
+                    return self.wake()
+                time.sleep(0.1)
+        if not TEST_MODE:
+            threading.Thread(target=go, daemon=True).start()
 
     def _interrupt(self):
         self.cancel.set()
@@ -344,6 +352,9 @@ class Assistant:
             if peak < float(self.cfg.get("min_speech_peak", 0.04)):
                 # nobody really spoke (your voice peaks around 0.25+); boosting this makes Whisper invent words
                 print(f"[nova] too quiet to be speech (peak {peak:.4f}), ignored")
+                if self.dictating:
+                    self.dictating = False
+                    self.notice("Dictation stopped, I heard nothing.")
                 self.set_state("idle", gen)
                 return
             if peak < 0.5:  # quiet mic: bring it up so recognition has something to work with
@@ -408,6 +419,12 @@ class Assistant:
 
     def handle_text(self, text, lang, gen, ev):
         try:
+            import takeover
+            if takeover.answer(text):               # he asked something while using the PC
+                self.hub.emit({"type": "user", "text": text})
+                return
+            if self.dictating and self.dictate(text, gen, ev):
+                return
             # replies are always English (config "reply_language"); Russian only in boss mode
             self.reply_lang = self.cfg.get("reply_language", "en") or lang or guess_lang(text)
             if BOSS_OFF.search(text) and self.boss:
@@ -432,7 +449,7 @@ class Assistant:
             if self.handle_extras(text, gen, ev):
                 return
             pending_ok = bool(self.pending and self.pending[2] > time.time())
-            intent = route(text, self.cfg, self.mode, pending_ok)
+            intent = commands.understand(text, self.cfg, self.mode, pending_ok)
             if intent.kind not in ("confirm_yes", "confirm_no"):
                 self.pending = None
 
@@ -456,6 +473,7 @@ class Assistant:
                 if intent.confirm:
                     self.pending = (intent.actions, intent.reply, time.time() + 20)
                     self.speak_fixed(intent.prompt + " Say yes or no.", gen, ev)
+                    self.listen_soon()
                 else:
                     self.run_actions(intent.actions, intent.reply, gen, ev)
             else:
@@ -468,6 +486,27 @@ class Assistant:
                 pass
         finally:
             self.set_state("idle", gen)
+
+    def dictate(self, text, gen, ev) -> bool:
+        """Types what you say, sentence after sentence, until you stop."""
+        t = re.sub(r"[^\w ]", "", text.lower()).strip()
+        self.hub.emit({"type": "user", "text": text})
+        if re.fullmatch(r"(?:jarvis )?(?:stop|end|quit|done)(?: with)?(?: the)?(?: (?:dictating|dictation|typing))?|that s it|i'?m done", t):
+            self.dictating = False
+            self.speak_fixed("Done typing.", gen, ev)
+            return True
+        import inputs
+        out = {"new line": "\n", "enter": "\n", "new paragraph": "\n\n"}.get(t)
+        if t in ("scratch that", "delete that", "undo that"):
+            inputs.press("ctrl+z")
+        else:
+            inputs.type_text(out if out else text.strip() + " ")
+        self.set_state("idle", gen)
+        self.listen_soon()
+        return True
+
+    ROUTINE_RE = re.compile(r"^(?:(?:make|create|add|new|set up)(?: me)?(?: an?)?(?: new)? (?:routine|protocol)(?: (?:called|named))?|new (?:routine|protocol)(?: (?:called|named))?)[,:]? (.+?)(?:[:,]| that | to | which | where you )\s*(.+)$"
+                            r"|^when i say (.+?),? (?:then |you |do |please )*((?:open|play|start|turn|set|close|put|mute|lock|show|move|minimi[sz]e|maximi[sz]e|switch|launch|run|dim|take).+)$", re.I)
 
     LOCK_RE = re.compile(r"\b(ont|ver)grendel\w* (de )?widgets|\b(un)?lock (the )?widgets", re.I)
 
@@ -539,6 +578,13 @@ class Assistant:
             on = 0 if (m.group(1) or "").lower() == "ont" or m.group(3) else 1
             desktop.core(f"Lock('{on}')")
             self.speak_fixed("Widgets locked." if on else "Widgets unlocked, you can drag them now.", gen, ev)
+            return True
+        m = self.ROUTINE_RE.search(re.sub(r"^\W*(?:hey |ok )?jarvis\b[\s,.]*", "", text, flags=re.I).strip(" ."))
+        if m and self.mode == "normal":
+            import appapi
+            name, steps = (m.group(1) or m.group(3)).strip(" .,'\""), commands.pieces(m.group(2) or m.group(4))
+            appapi.make_routine(name, steps)
+            self.speak_fixed(f"Done. Say {name} and I'll do {'that' if len(steps) == 1 else f'those {len(steps)} things'}. You can change it under Protocols.", gen, ev)
             return True
         if self.cues.ADD_RE.search(text):
             cue = self.cues.add_from_text(text)
@@ -627,16 +673,34 @@ class Assistant:
         except Exception as e:
             print("[cues] clip failed:", e)
 
-    def run_actions(self, acts, reply, gen, ev):
-        spoken = [reply] if reply else []
-        for a in acts:
+    def do_all(self, acts) -> list:
+        """Runs actions one by one. Returns what there is to say about them."""
+        spoken = []
+        for i, a in enumerate(acts):
+            if i and acts[i - 1].get("type") == "open_app" and a.get("type") in ("pc", "window"):
+                time.sleep(2.5)                 # "open notepad and type hello": give it time to open
             try:
                 msg = actions.run(a, self)
             except Exception as e:
-                msg = f"That action failed: {e}"
+                print("[jarvis] action failed:", a.get("type"), type(e).__name__, e)
+                msg = f"That didn't work: {str(e)[:120]}"
             if msg:
                 spoken.append(msg)
+        return spoken
+
+    def run_actions(self, acts, reply, gen, ev):
+        spoken = ([reply] if reply else []) + self.do_all(acts)
         self.speak_fixed(" ".join(spoken), gen, ev) if spoken else self.set_state("idle", gen)
+
+    def command(self, text) -> str:
+        """One step of a routine: the same as when you say it. You wrote it yourself, so no second question, except for deleting."""
+        i = commands.understand(text, self.cfg, "normal", False)
+        if i.kind == "actions":
+            if any(a.get("do") in ("delete", "empty_bin", "forget_all") for a in i.actions):
+                return "I don't delete things in a routine."
+            return " ".join(([i.reply] if i.reply else []) + self.do_all(i.actions))
+        content, calls, _ = self.groq.decide([{"role": "system", "content": agent.system_prompt(self.system_prompt(), self.apps(), think.NORMAL)}, {"role": "user", "content": text}], agent.TOOLS, think.NORMAL)
+        return " ".join([content] + [x for x in (agent.run_tool(n, a, self, actions) for n, a in calls) if x]).strip()
 
     def switch_mode(self, mode, gen, ev):
         self.mode = mode
@@ -672,34 +736,68 @@ class Assistant:
         self.hub.emit({"type": "assistant", "text": text})
         self.speak_stream(gen, ev, lambda push: push(text))
 
+    def apps(self) -> list:
+        return list(self.cfg.get("apps", {}).keys()) + ["spotify"]
+
     def agent_chat(self, text, gen, ev) -> bool:
-        """Claude Haiku (or Groq as backup) picks actions + reply in one call. False = none available, use Ollama."""
+        """Picks actions and an answer in one call. A quick question gets a quick brain, a hard one gets memory, history and time to think.
+        False = no online brain available, use Ollama."""
         if not (self.groq.ready or self.groq.claude_on):
             return False
-        turns = self.cfg.get("history_turns", 8) * 2
-        sysmsg = agent.system_prompt(self.system_prompt(), list(self.cfg.get("apps", {}).keys()) + ["spotify"])
+        hard = think.level(text)
+        turns = {think.QUICK: 2, think.NORMAL: self.cfg.get("history_turns", 8), think.DEEP: 16}[hard]
+        sysmsg = agent.system_prompt(self.system_prompt(), self.apps(), hard, text)
         msgs = [{"role": "system", "content": sysmsg}] + self.history[-turns:] + [{"role": "user", "content": text}]
+        t0, got = time.time(), threading.Event()
+        if hard == think.DEEP:
+            self.patience(got, gen, ev)
         try:
-            content, calls, model = self.groq.decide(msgs, agent.TOOLS)
+            if think.live(text):
+                say = agent.look_up(text, self.cfg)
+                if say:
+                    got.set()
+                    self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": say}]
+                    self.speak_fixed(say, gen, ev)
+                    return True
+            content, calls, model = self.groq.decide(msgs, [] if hard == think.QUICK else agent.TOOLS, hard)
         except OutOfQuota as e:
             print("[nova] Groq unavailable:", e)
             return False
-        print(f"[nova] {'claude' if model.startswith('claude') else 'groq'} {model}: tools={calls} reply={content!r}")
+        finally:
+            got.set()
+        print(f"[nova] {model} ({('quick', 'normal', 'deep')[hard]}, {time.time() - t0:.1f} s): tools={calls} reply={content!r}")
         extra = []
         for name, args in calls:
+            q = agent.risky(name, args)
+            if q:                                   # the AI may ask for it, only you can say yes
+                self.pending = ([{"type": name, **args}], "", time.time() + 20)
+                self.listen_soon()
+                content, extra = "", extra + [q + " Say yes or no."]
+                break
             try:
                 out = agent.run_tool(name, args, self, actions)
             except Exception as e:
-                out = f"That failed: {e}"
-            if out and (not content or name in ("pc_status", "timer") or "couldn't" in out or "failed" in out
-                        or "Add a Spotify" in out or "isn't running" in out):
+                print("[nova] tool", name, type(e).__name__, e)
+                out = "That failed."
+            if out and (not content or name in agent.TELLS or re.search(r"couldn't|failed|isn't|can't|don't|Add a Spotify", out)):
                 extra.append(out)
-        say = " ".join([content] + extra).strip() if content else " ".join(extra).strip()
+        say = " ".join(([content] if content else []) + extra).strip()
         if not say:
             say = "On it." if calls else "I have no good answer to that. Try asking it another way."
         self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": say}]
+        del self.history[:-60]
         self.speak_fixed(say, gen, ev)
         return True
+
+    def patience(self, got, gen, ev):
+        """A hard question can take a few seconds. Say so, instead of silence."""
+        def go():
+            if not got.wait(2.2) and not ev.is_set() and gen == self.gen:
+                self.speak_stream(gen, ev, lambda push: push(think.one_of("wait", "Let me think.", "Give me a second.", "Good question. One moment.")))
+                if not got.is_set():
+                    self.set_state("thinking", gen)
+        if not TEST_MODE:
+            threading.Thread(target=go, daemon=True).start()
 
     def chat(self, text, gen, ev):
         if self.mode == "normal":
@@ -859,226 +957,6 @@ def setup_hotkey():
         hotkey.start(cfg.get("hotkey"), assistant.toggle)
 
 
-class Control(BaseHTTPRequestHandler):
-    """Tiny local control API for the widget: /toggle /mode/normal /mode/wild /ping /quit"""
-
-    def _ok(self, body="ok"):
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(body.encode("utf-8"))
-
-    def _own(self) -> bool:
-        """Only this PC's own pages and tools (the app, the widget, curl). A website in a browser sends one of these
-        headers along, so it can't press Jarvis' buttons through his local port."""
-        ok = (f"127.0.0.1:{PORT}", f"localhost:{PORT}")
-        origin = self.headers.get("Origin")
-        return (self.headers.get("Host", ok[0]) in ok and self.headers.get("Sec-Fetch-Site", "none") in ("none", "same-origin")
-                and (origin is None or origin.removeprefix("http://") in ok))
-
-    def do_POST(self):
-        p = self.path.split("?")[0]
-        kind = self.headers.get("Content-Type") or ""
-        if self._own() and p == "/app/song-file" and kind == "application/octet-stream":
-            import appapi
-            return appapi.song_file(self)
-        if self._own() and p == "/app/search-image" and kind == "application/octet-stream":
-            import appapi
-            return appapi.search_image(self)
-        if not self._own() or not kind.startswith("application/json"):
-            return self._json({"error": "not allowed"}, 403)
-        if p.startswith("/app/"):
-            import appapi
-            return appapi.post(self, p)
-        if p.startswith("/world/"):
-            import more
-            try:
-                return more.post(self, p)
-            except (ValueError, TypeError, KeyError) as e:
-                return self._json({"error": str(e)[:100]}, 400)
-        return self._json({"error": "unknown"}, 404)
-
-    def do_GET(self):
-        p = self.path.split("?")[0]
-        if not self._own():
-            return self._json({"error": "not allowed"}, 403)
-        if p == "/toggle":
-            threading.Thread(target=assistant.toggle, daemon=True).start()
-        elif p.startswith("/say"):
-            from urllib.parse import parse_qs, urlparse
-            q = parse_qs(urlparse(self.path).query).get("text", [""])[0]
-            threading.Thread(target=assistant.submit_text, args=(q,), daemon=True).start()
-        elif p.startswith("/mode/"):
-            m = p.rsplit("/", 1)[-1]
-            if m in ("normal", "wild"):
-                def _sw():
-                    with assistant.lock:
-                        gen, ev = assistant.gen, assistant.cancel
-                    assistant.switch_mode(m, gen, ev)
-                    assistant.set_state("idle")
-                threading.Thread(target=_sw, daemon=True).start()
-        elif p == "/mission":
-            return self._file(BASE / "jarvis" / "ui" / "mission.html")
-        elif p == "/app" or p.startswith("/app/"):
-            import appapi
-            return appapi.serve(self, p, Hub.last)
-        elif p == "/world" or p.startswith("/world/"):
-            import world
-            return world.serve(self, p, assistant, Hub.last)
-        elif p == "/office":
-            return self._file(BASE / "jarvis" / "ui" / "office.html")
-        elif p == "/office/layout.json":
-            return self._file(BASE / "jarvis" / "ui" / "office" / "layout.json", "application/json")
-        elif p.startswith("/office/") and re.fullmatch(r"/office/[\w.-]+\.png", p):
-            return self._file(BASE / "jarvis" / "ui" / "office" / p.rsplit("/", 1)[1], "image/png")
-        elif p.startswith("/api/"):
-            from urllib.parse import parse_qs, urlparse
-            import builder
-            import mission
-            q = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
-            act = p[5:]
-            if act == "stop":
-                mission.stop()
-                return self._json({"ok": True})
-            if act == "projects":
-                return self._json({"projects": builder.projects()})
-            if act == "open":
-                return self._json({"ok": True, "project": builder.open_project(q.get("name", ""), q.get("what", "folder"))})
-            if act == "retest":
-                return self._json({"ok": True, "project": builder.retest(q.get("name", ""), assistant)})
-            if act == "mode":
-                import modes
-                try:
-                    d = modes.set_mode(q.get("which", ""), q.get("set", "toggle")) if q.get("which") else modes.all_modes()
-                except ValueError:
-                    return self._json({"error": "bad mode"}, 400)
-                return self._json(d)
-            if act == "say":
-                t = q.get("text", "")[:400]
-                if t.strip():
-                    threading.Thread(target=assistant.submit_text, args=(t,), daemon=True).start()
-                return self._json({"ok": True})
-            return self._json({"error": "unknown"}, 404)
-        elif p == "/usage":
-            import mission
-            mission.groq = getattr(assistant, "groq", None)
-            return self._json(mission.usage())
-        elif p == "/events":
-            import json as _j
-            from urllib.parse import parse_qs, urlparse
-            import mission
-            n = int((parse_qs(urlparse(self.path).query).get("since", ["0"])[0]) or 0)
-            return self._json(mission.since(n))
-        elif p == "/quit":
-            self._ok("bye")
-            try:  # never leave a Claude Code build running in the background (it keeps using the plan)
-                import mission
-                mission.kill_children()
-            except Exception:
-                pass
-            desktop.status("off", "")
-            threading.Timer(0.3, lambda: os._exit(0)).start()
-            return
-        self._ok(assistant.state)
-
-    def _file(self, path, ctype="text/html; charset=utf-8"):
-        try:
-            data = Path(path).read_bytes()
-        except OSError:
-            self.send_response(404)
-            self.end_headers()
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(data)
-
-    def _json(self, obj, code=200):
-        import json as _j
-        body = _j.dumps(obj).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *a):
-        pass
-
-
-class Phone(Control):
-    """Phone remote on the home wifi (port 8767). Every request needs the PIN from phone.json."""
-
-    def _authed(self):
-        from urllib.parse import parse_qs, urlparse
-        k = parse_qs(urlparse(self.path).query).get("k", [""])[0]
-        import hmac
-        return bool(PHONE_PIN) and hmac.compare_digest(k, PHONE_PIN)
-
-    def do_GET(self):
-        p = self.path.split("?")[0]
-        if p in ("/", "/phone"):
-            return self._file(BASE / "jarvis" / "ui" / "phone.html")
-        if not self._authed():
-            return self._json({"error": "pin"}, 403)
-        if p == "/status":
-            return self._json({"state": assistant.state, **Hub.last})
-        if p == "/cmd":
-            return self.do_POST()
-        self._json({"error": "unknown"}, 404)
-
-    def do_POST(self):
-        if not self._authed():
-            return self._json({"error": "pin"}, 403)
-        from urllib.parse import parse_qs, urlparse
-        q = parse_qs(urlparse(self.path).query).get("text", [""])[0][:300]
-        if q.strip():
-            print(f"[phone] {q!r}")
-            threading.Thread(target=assistant.submit_text, args=(q,), daemon=True).start()
-        self._json({"ok": True})
-
-
-PHONE_PIN = ""
-
-
-def start_phone():
-    """Phone remote: http://<pc-ip>:8767/?k=<pin>. PIN is made once and kept in phone.json."""
-    global PHONE_PIN
-    import json as _j
-    import secrets
-    import socket
-    pc = cfg.get("phone", {}) or {}
-    if pc.get("enabled", True) is False:
-        return
-    f = BASE / "phone.json"
-    try:
-        PHONE_PIN = _j.loads(f.read_text(encoding="utf-8")).get("pin", "")
-    except Exception:
-        PHONE_PIN = ""
-    if not PHONE_PIN:
-        PHONE_PIN = secrets.token_urlsafe(8)
-    ip = "?"
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 1))
-        ip = s.getsockname()[0]
-        s.close()
-    except Exception:
-        pass
-    url = f"http://{ip}:{pc.get('port', 8767)}/?k={PHONE_PIN}"
-    try:
-        f.write_text(_j.dumps({"pin": PHONE_PIN, "url": url}, indent=2), encoding="utf-8")
-        (BASE / "Phone-link.txt").write_text(
-            "Open this link on your phone (same Wi-Fi) and add it to your home screen:\n\n" + url +
-            "\n\nDon't share this link: whoever has it can control Jarvis.\n", encoding="utf-8")
-        srv = ThreadingHTTPServer(("0.0.0.0", int(pc.get("port", 8767))), Phone)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        print(f"[jarvis] Phone remote on port {pc.get('port', 8767)} (link in Phone-link.txt)")
-    except Exception as e:
-        print("[jarvis] Phone remote failed:", e)
-
-
 def already_running() -> bool:
     import socket
     s = socket.socket()
@@ -1104,9 +982,8 @@ def main():
     if already_running():
         print("[jarvis] Already running.")
         return
-    srv = ThreadingHTTPServer(("127.0.0.1", PORT), Control)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    start_phone()
+    import server
+    server.start(assistant, lambda: Hub.last, PORT, cfg)
     desktop.status("loading", "")
     threading.Thread(target=assistant.load_models, daemon=True).start()
     setup_hotkey()

@@ -207,7 +207,7 @@ def geocode(q: str):
         la, lo, sub = LANDMARKS[k]
         return _hit(k.title(), la, lo, sub, 15.8)
     name = DUTCH.get(q, q)
-    p = _load_places().get(name.lower()) or _load_places().get(name.lower() + " city")
+    p = _load_places().get(name.lower()) or _load_places().get("the " + name.lower()) or _load_places().get(name.lower() + " city")
     if p:
         return _hit(name.title() if name.islower() else name, *p)
     r = process.extractOne(k, list(LANDMARKS), scorer=fuzz.ratio, score_cutoff=86)

@@ -491,7 +491,9 @@ _seen, _next, _first = set(), 0.0, True
 
 
 def disasters():
-    x = web.get("https://www.gdacs.org/xml/rss.xml").text
+    r = web.get("https://www.gdacs.org/xml/rss.xml")
+    r.raise_for_status()
+    x = r.text
     out = []
     for it in x.split("<item>")[1:]:
         g = lambda t: (re.search(rf"<{t}(?:\s[^>]*)?>(?:<!\[CDATA\[)?(.*?)(?:\]\]>)?</{t}>", it, re.S) or [0, ""])[1].strip()  # noqa: E731, B023
@@ -540,6 +542,12 @@ def get(h, act, q):
             return h._json(world.cached("mil", 15, military))
         if act == "launches":
             return h._json(world.cached("launches", 300, launches))
+        if act == "situation":
+            import globe
+            return h._json(world.cached("situation", 45, globe.situation))
+        if act == "zones":
+            import globe
+            return h._json({"items": globe.zones()})
         if act == "air":
             return h._json(world.cached("air", 3600, air))
         if act == "camage":

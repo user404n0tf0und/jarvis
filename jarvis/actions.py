@@ -1,4 +1,4 @@
-"""The whitelist of things Nova may do on the PC. Nothing else can be triggered by voice."""
+"""Runs one action. This list, together with pc.py, is everything Jarvis can do: nothing else can be triggered."""
 import datetime
 import os
 import subprocess
@@ -44,6 +44,9 @@ def _key(name: str):
 
 
 def _endpoint_volume():
+    import comtypes
+
+    comtypes.CoInitialize()     # every thread has to say hello to Windows' sound first
     from pycaw.pycaw import AudioUtilities
 
     dev = AudioUtilities.GetSpeakers()
@@ -125,7 +128,11 @@ def _run(action: dict, ctx) -> str | None:
             key = name.lower().replace(".com", "").replace("www.", "").strip()
             if key in agent.SITES or "." in name:
                 return agent.open_site(name)
-            return f"I don't have {name} in my app list. You can add it in config dot json."
+            if DRYRUN:
+                return f"I don't have {name}."
+            import apps_ctl
+
+            return None if apps_ctl.launch(name) else f"I don't have an app called {name} on this PC."
         target = os.path.expandvars(os.path.expanduser(apps[app]))
         if not DRYRUN:
             import windows
@@ -166,6 +173,32 @@ def _run(action: dict, ctx) -> str | None:
             return agent.run_tool("google", {"query": action.get("query", "")}, ctx, None)
         return agent.ask_claude(action.get("question", ""))
 
+    if kind == "say":
+        return action.get("text", "")
+
+    if kind == "pc":
+        import pc
+
+        if action.get("do") == "forget_all":
+            import memory
+
+            memory.clear()
+            return "Done. We've never met."
+        return pc.run(action, ctx)
+
+    if kind == "memory":
+        import memory
+
+        return memory.run(action)
+
+    if kind == "spotify":
+        import spotify_ctl
+
+        return spotify_ctl.do(action.get("do", "now"), action.get("query", ""))
+
+    if kind == "command":
+        return ctx.command(action.get("text", ""))
+
     if kind == "app":
         import appapi
 
@@ -175,6 +208,11 @@ def _run(action: dict, ctx) -> str | None:
         import world
 
         return world.run(action, ctx)
+
+    if kind == "globe":
+        import globe
+
+        return globe.run(action)
 
     if kind == "steam":
         import apps_ctl
@@ -234,8 +272,9 @@ def _run(action: dict, ctx) -> str | None:
         return None
 
     if kind == "lock":
-        _shell("rundll32.exe user32.dll,LockWorkStation")
-        return None
+        import pc
+
+        return pc.run({"do": "lock"}, ctx)
 
     if kind == "close_browsers":
         for exe in ("msedge.exe", "chrome.exe", "firefox.exe"):

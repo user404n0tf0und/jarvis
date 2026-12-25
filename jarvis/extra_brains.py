@@ -114,8 +114,8 @@ class Provider:
 
     def decide(self, messages, tools):
         for model in self.models(need_tools=True)[:2]:
-            msg = self._post({"model": model, "messages": messages, "tools": tools, "tool_choice": "auto",
-                              "temperature": 0.4, "max_tokens": 600})
+            msg = self._post({"model": model, "messages": messages, "temperature": 0.4, "max_tokens": 900,
+                              **({"tools": tools, "tool_choice": "auto"} if tools else {})})
             if msg is None:
                 continue
             calls = []

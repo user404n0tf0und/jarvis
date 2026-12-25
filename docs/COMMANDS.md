@@ -15,16 +15,59 @@ Start with **"hey Jarvis"**, tap the talk key (**right Ctrl**, or your own choic
 - Open the DDoS map
 - Play radio from Tokyo. Next station. Stop the radio.
 - What's happening in the world?
+- Situation report. Situation report on Ukraine.
+- What's flying over me? How many planes are over the Netherlands? Any military planes near Poland?
+- Strongest earthquake today. Any earthquakes near Greece?
+- Keep an eye on Greece. Alert me about earthquakes near Tokyo. What are you watching? Stop watching Greece.
+- War room. Exit war room.
 
-## Music, lamps and PC
-- Play some MF DOOM. Pause. Next. Volume to 30.
+## Your PC
+
+The full list is in the app: **Protocols, Everything you can say**. All of it works right away, without an AI.
+
+- **Windows:** "Snap this to the left", "Put Spotify and Discord side by side", "Minimize everything except Discord", "Save this layout as work" and later "Work layout"
+- **Sound:** "Switch to my headset", "Set Spotify volume to 30", "Turn Discord down", "Mute my mic"
+- **Screen:** "Brightness 70", "Night light on", "Dark mode", "Turn off the screens", "Lock my PC"
+- **Typing:** "Type I'll be there at five and press enter", "Start dictating" (until you say "stop dictating"), "Press control shift T"
+- **Clicking:** "Click Save", "Right click on Downloads". Or "Show numbers", and then "Click 12"
+- **Browser:** "New tab", "Reopen that tab", "Go back a page", "Scroll down"
+- **Files:** "Find the file budget", "Open it", "Move it to documents", "Rename it to school project", "Open my last download", "Take a screenshot"
+- **Text:** "Summarize what I copied", "Translate the selected text to Dutch", "Read my clipboard"
+- **Several at once:** "Open Steam, play some Queen and turn the lights off". "Again" repeats the last thing.
+
+JARVIS asks first before he shuts down or restarts the PC, deletes a file (it goes to the recycle bin), empties the bin, force-closes something or closes everything.
+
+Not every monitor lets a program change its brightness, and some PCs have no Bluetooth. He tells you when that is the case.
+
+## Let him do it himself
+
+- "What's on my screen?", "Explain this error"
+- "Use my PC to find a good pizza recipe and open it", "Take over and make the text on this page bigger"
+
+A glowing frame shows that he is busy, with what he is doing at the top. **Esc**, moving the mouse, or "stop" ends it. This needs an AI that can see: a free Gemini key, or the Claude key. The first time he asks if he may send pictures of your screen to it. He only does that during a job or a question about your screen.
+
+He never types passwords or in a terminal, and never presses a button that costs money. Before he sends, posts, installs or deletes something, he asks. It is still an AI with your mouse: stay with it, and don't let it loose on something important.
+
+## Memory
+
+- "Remember that my favourite game is CS2", "What do you know about me?", "Forget that my favourite game is CS2"
+- "What did we talk about yesterday?"
+
+The list is in Settings, where you can remove every line. It stays in `memory.json` on your PC; what fits your question goes along to the AI that answers it. He doesn't keep passwords, codes or card numbers.
+
+Easy questions go to a quick brain without memory. Hard ones ("compare", "explain", "should I") get the big brain, your memory and more time. Questions about today's news, prices or scores he looks up with Google, if you have a Gemini key.
+
+## Music and lamps
+- Play some MF DOOM. Pause. Next. Skip 3 songs. Play that again.
+- What's playing? Like this song. Shuffle on. Repeat this song.
 - Turn the lights purple. Lights off. Brightness 40 percent.
 - Open Discord. Move Claude to the other screen. Minimize Spotify.
 - Game mode. Next theme.
 
 ## Protocols
 - Protocol Geeked. Protocol Midnight. Good morning. Game time.
-- Make your own in the app: Protocols, **New protocol**.
+- Make your own by voice: "New routine called gaming time: open Steam, volume 40 and turn the lights purple". Or "When I say good night, turn the lights off and lock my PC".
+- Or in the app: Protocols, **New routine**. Every step is just something you would say. There are examples to start from.
 - Clap twice for the welcome home routine. You can turn that off in Settings.
 
 ## Building
