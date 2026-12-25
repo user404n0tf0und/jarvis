@@ -1,0 +1,37 @@
+{
+ "work": [
+  {
+   "exe": "notepad.exe",
+   "title": "*Untitled - Notepad",
+   "at": [
+    -7,
+    0,
+    526,
+    727
+   ],
+   "max": false
+  },
+  {
+   "exe": "powershell.exe",
+   "title": "Test shop",
+   "at": [
+    200,
+    200,
+    520,
+    340
+   ],
+   "max": false
+  },
+  {
+   "exe": "windowsterminal.exe",
+   "title": "Default",
+   "at": [
+    44,
+    52,
+    1044,
+    635
+   ],
+   "max": false
+  }
+ ]
+}
