@@ -31,6 +31,31 @@ def pop_sentences(buf: str):
     return [p for p in parts[:-1] if p.strip()], parts[-1]
 
 
+_CLAUSE = re.compile(r"(?<=[,;:])\s+|\s+(?=(?:and|but|because|which|while|so|or|from|with)\s)")
+
+
+def chunks(text: str, first: bool):
+    """Cuts a reply in pieces for the voice, so he can start talking while the rest is still being made.
+    Whole sentences, except the very first piece: that one stops at the first natural pause, because you are waiting for it."""
+    out = [p.strip() for p in _SPLIT.split(text) if p.strip()]
+    if first and out and len(out[0]) > 45:
+        for soft in (False, True):           # a comma sounds best, a word like "and" is second choice for long sentences
+            cut = next((m for m in _CLAUSE.finditer(out[0]) if 14 <= m.start() <= 90 and len(out[0]) - m.end() >= 12
+                        and (out[0][m.start() - 1] in ",;:") != soft), None)
+            if cut and (not soft or len(out[0]) > 70):
+                out[:1] = [out[0][:cut.start()], out[0][cut.end():]]
+                break
+    done = []
+    for p in out:                            # nothing longer than about 20 seconds of speech in one go
+        while len(p) > 260:
+            k = max(p.rfind(", ", 0, 240), p.rfind(" ", 0, 240))
+            k = k if k > 40 else 240
+            done.append(p[:k + 1].strip())
+            p = p[k + 1:].lstrip()
+        done.append(p)
+    return done
+
+
 _NL = {
     "de", "het", "een", "ik", "je", "jij", "niet", "en", "dat", "is", "van", "op",
     "te", "wat", "hoe", "kan", "kun", "ook", "maar", "voor", "met", "zijn", "heb",

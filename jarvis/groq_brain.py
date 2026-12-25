@@ -180,9 +180,9 @@ class Groq:
             return res
         if not self.key:
             return self._extra_decide(messages, tools, "no Groq key")
-        last_err = None
+        last_err = "connection refused by Groq" if self.refused() else None
         for model in self.models:
-            if not self._usable(model):
+            if self.refused() or not self._usable(model):
                 continue
             body = {"model": model, "messages": messages, "tools": tools,
                     "tool_choice": "auto", "temperature": 0.5, "max_completion_tokens": 400}
@@ -200,6 +200,10 @@ class Groq:
                 continue
             if r.status_code == 401:
                 raise OutOfQuota("Groq key rejected (401). Run Keys.bat to set it.")
+            if r.status_code == 403:
+                self._refuse(r)
+                last_err = "connection refused by Groq"
+                break
             if r.status_code >= 400:
                 last_err = RuntimeError(f"{model}: {r.status_code} {r.text[:200]}")
                 # a model that chokes on tools: try the next one
@@ -364,6 +368,26 @@ class Groq:
         return out
 
     # ---- speech to text ------------------------------------------------------------
+    # A 403 is not about the key or the quota: Groq doesn't want this internet connection (VPN, proxy, some networks).
+    # Asking again with every sentence only costs time, so leave it alone for ten minutes.
+    def refused(self) -> bool:
+        return time.time() < getattr(self, "refused_until", 0)
+
+    def _refuse(self, r):
+        self.refused_until = time.time() + 600
+        print(f"[groq] refuses this connection (403), local for 10 minutes: {r.text[:160]}")
+
+    def check(self) -> bool:
+        """At start-up: does Groq want to talk to us?"""
+        try:
+            r = self.http.get(API + "/models", headers=self._headers(), timeout=6)
+        except Exception as e:
+            print("[groq] not reachable:", str(e)[:100])
+            return False
+        if r.status_code == 403:
+            self._refuse(r)
+        return r.status_code < 400
+
     def transcribe(self, audio, sr=16000):
         """audio: float32 mono. Returns (text, lang) or raises OutOfQuota."""
         if not self.key or not self._usable(self.stt_model):
@@ -379,6 +403,9 @@ class Groq:
         if r.status_code == 429:
             self._block(self.stt_model, r)
             raise OutOfQuota("stt rate limited")
+        if r.status_code == 403:
+            self._refuse(r)
+            raise OutOfQuota("Groq refuses this connection")
         r.raise_for_status()
         j = r.json()
         lang = (j.get("language") or "").lower()

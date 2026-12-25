@@ -36,7 +36,7 @@ import stats  # noqa: E402
 from llm import Ollama  # noqa: E402
 from router import route  # noqa: E402
 from stt import STT  # noqa: E402
-from textutil import clean_for_speech, guess_lang, pop_sentences  # noqa: E402
+from textutil import chunks, clean_for_speech, guess_lang, pop_sentences  # noqa: E402
 from tts import TTS  # noqa: E402
 
 try:
@@ -50,7 +50,10 @@ TEST_MODE = bool(os.environ.get("NOVA_TEST"))  # tests: skip loading speech mode
 
 
 def load_config() -> dict:
-    return json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+    c = json.loads((BASE / "config.json").read_text(encoding="utf-8"))
+    if (c.get("wake") or {}).get("auto_stop_silence_sec") == 1.2:      # the old standard, needlessly slow
+        c["wake"]["auto_stop_silence_sec"] = 0.8
+    return c
 
 
 class Hub:
@@ -184,6 +187,12 @@ class Assistant:
             self.input_name = self._device_name(self._resolve_input())
             print(f"[nova] Microphone: {self.input_name}")
         self.notice("Online. Say hey Jarvis.")
+        if self.groq.ready and not self.stt.ready and not self.groq.check():
+            self.notice("Groq refuses this connection, so I'm slower. If your VPN is on, try it without.")
+            try:
+                self.stt.load()          # now, instead of while you are waiting for an answer
+            except Exception as e:
+                self.notice(f"Speech recognition failed to load: {e}.")
 
     # ---- the hotkey / button ----------------------------------------------------
     def toggle(self, auto=False):
@@ -226,7 +235,7 @@ class Assistant:
         limit = self.cfg.get("auto_stop_silence_sec", 0)
         wcfg = self.cfg.get("wake", {})
         if auto:
-            limit = wcfg.get("auto_stop_silence_sec", 1.2)
+            limit = wcfg.get("auto_stop_silence_sec", 0.8)
         give_up = wcfg.get("no_speech_timeout_sec", 6) if auto else 0
 
         def cb(indata, frames, tinfo, status):
@@ -340,7 +349,8 @@ class Assistant:
             if peak < 0.5:  # quiet mic: bring it up so recognition has something to work with
                 audio = np.clip(audio * min(30.0, 0.6 / peak), -1.0, 1.0).astype(np.float32)
             text, lang = None, None
-            if self.cfg.get("groq", {}).get("use_for_speech", True) and self.groq.ready:
+            t0 = time.time()
+            if self.cfg.get("groq", {}).get("use_for_speech", True) and self.groq.ready and not self.groq.refused():
                 try:
                     text, lang = self.groq.transcribe(audio)
                 except OutOfQuota:
@@ -353,6 +363,7 @@ class Assistant:
                     self.notice("Groq speech is unavailable, loading local speech recognition...")
                     self.stt.load()
                 text, lang = self.stt.transcribe(audio)
+            print(f"[nova] understood in {time.time() - t0:.1f} s")
             self._island_text = text
             low = (text or "").lower().strip(" .!?,")
             filler = low in ("so", "bien", "um", "uh", "uhm", "hmm", "ok", "okay", "you", "yeah", "ja", "nee",
@@ -685,7 +696,7 @@ class Assistant:
                 extra.append(out)
         say = " ".join([content] + extra).strip() if content else " ".join(extra).strip()
         if not say:
-            say = "On it."
+            say = "On it." if calls else "I have no good answer to that. Try asking it another way."
         self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": say}]
         self.speak_fixed(say, gen, ev)
         return True
@@ -748,6 +759,14 @@ class Assistant:
         """LLM text -> sentences -> synthesis -> playback, overlapped so speech starts early."""
         sent_q, audio_q = queue.Queue(), queue.Queue(maxsize=3)
         lang = self.reply_lang
+        t0, made = None, 0
+
+        def push(text):
+            nonlocal t0, made
+            t0 = t0 or time.time()
+            for c in chunks(clean_for_speech(text), made == 0):
+                made += 1
+                sent_q.put(c)
 
         def synth_worker():
             try:
@@ -795,6 +814,7 @@ class Assistant:
                 if first:
                     self.set_state("speaking", gen)
                     first = False
+                    print(f"[voice] first sound {time.time() - (t0 or time.time()):.1f} s after the answer")
                 self._play(item[0], item[1], ev)
 
         ts = threading.Thread(target=synth_worker, daemon=True)
@@ -802,7 +822,7 @@ class Assistant:
         ts.start()
         tp.start()
         try:
-            produce(sent_q.put)
+            produce(push)
         finally:
             sent_q.put(None)
             ts.join()

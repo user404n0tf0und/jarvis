@@ -1,4 +1,5 @@
 """Speech to text with faster-whisper, on the CPU so the GPU stays free for the LLM."""
+import os
 
 
 class STT:
@@ -14,6 +15,7 @@ class STT:
             self.cfg.get("model", "small"),
             device=self.cfg.get("device", "cpu"),
             compute_type=self.cfg.get("compute_type", "int8"),
+            cpu_threads=int(self.cfg.get("threads", 0)) or max(4, min(8, (os.cpu_count() or 8) // 2)),
         )
         self.ready = True
 

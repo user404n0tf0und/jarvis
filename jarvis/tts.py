@@ -70,7 +70,35 @@ class TTS:
                 self.kokoro = Kokoro(str(model), str(voices))
         except Exception as e:  # keep going with the Windows voice
             print("Kokoro failed to load:", e)
+        if self.kokoro is not None:
+            try:                            # the first sentence is always slow, so get that over with
+                self.kokoro.create("Systems online.", voice=self.cfg.get("voice", "bm_george"), lang="en-gb")
+            except Exception as e:
+                print("Voice warm-up:", e)
         self.ready = True  # SAPI fallback is always attempted
+
+    # short lines come back all the time ("Yes?", "Opening Spotify."): keep their sound, so the next time is instant
+    def _kept(self, text):
+        if len(text) > 60:
+            return None
+        import hashlib
+        k = f"{self.cfg.get('voice', 'bm_george')}|{self.cfg.get('speed', 1.05)}|{self.cfg.get('model_file', '')}|{text}"
+        return BASE / "cache" / "voice" / (hashlib.sha1(k.encode()).hexdigest() + ".npy")
+
+    def _keep(self, text, samples, sr):
+        f = self._kept(text)
+        if not f or sr != 24000:
+            return
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            tmp = f.with_name(f.stem + ".tmp.npy")
+            np.save(tmp, (np.clip(samples, -1, 1) * 32767).astype(np.int16))
+            tmp.replace(f)
+            old = sorted(f.parent.glob("*.npy"), key=lambda p: p.stat().st_mtime)
+            for p in old[:-400]:
+                p.unlink(missing_ok=True)
+        except OSError as e:
+            print("Voice cache:", e)
 
     def synth(self, text: str, lang: str):
         """Returns (float32 samples, sample_rate) or None."""
@@ -80,13 +108,23 @@ class TTS:
         use_kokoro = self.kokoro is not None and (lang == "en" or not self.cfg.get("dutch_fallback", True))
         if use_kokoro:
             try:
+                f = self._kept(text)
+                if f and f.exists():
+                    d = np.load(f)
+                    os.utime(f)
+                    return d.astype(np.float32) / 32767, 24000
+            except Exception as e:
+                print("Voice cache:", e)
+            try:
                 voice = self.cfg.get("voice", "bm_george")
                 accent = "en-gb" if voice.startswith("b") else "en-us"
                 samples, sr = self.kokoro.create(
                     text, voice=voice, speed=float(self.cfg.get("speed", 1.05)), lang=accent
                 )
                 pad = np.zeros(int(sr * 0.08), dtype=np.float32)
-                return np.concatenate([np.asarray(samples, dtype=np.float32), pad]), sr
+                out = np.concatenate([np.asarray(samples, dtype=np.float32), pad])
+                self._keep(text, out, sr)
+                return out, sr
             except Exception as e:
                 print("Kokoro synth error:", e)
         res = self._sapi(text, lang)

@@ -152,7 +152,7 @@ def parse(t: str):
     for s, rx in _NAV.items():
         if re.fullmatch(rf"{go}(?:the |my |de |het |mijn )?(?:{rx})(?: zien)?", t) or (s in ("mission", "cameras") and re.fullmatch(rx, t)):
             return a("nav", screen=s)
-    if re.fullmatch(r"(?:open|show|start) (?:the )?(?:jarvis(?: app)?|app)|show yourself|laat jezelf zien", t):
+    if re.fullmatch(r"(?:open|show|start|launch)(?: up)?(?: me)? (?:the |your )?(?:own )?(?:jarvis(?: app)?|app)|open yourself|show yourself|laat jezelf zien", t):
         return a("nav", screen="home")
     if re.fullmatch(r"(?:go |switch to )?(?:mini|small|compact) ?(?:mode|size)?|go small|make yourself small|maak jezelf klein", t) and t not in ("small", "compact", "mini"):
         return a("mini")
