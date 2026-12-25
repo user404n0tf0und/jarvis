@@ -1,5 +1,10 @@
 # What is new
 
+## 2.0.2, 2026-12-25
+
+- Say "show me where a botnet server is", "find a botnet near Germany" or "show botnets". He flies there and shows what the public security lists know. No AI needed.
+- He knows that everything on the globe is public data, so he should refuse a lot less.
+
 ## 2.0.1, 2026-12-25
 
 - Fixed: "Python-CFFI error, MemoryError" while Jarvis was talking. Two lines at the same time could damage his memory.

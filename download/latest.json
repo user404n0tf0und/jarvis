@@ -1,12 +1,9 @@
 {
-  "version": "2.0.1",
-  "sha256": "ea68bba2f79b580f16b646be2c9756cea5c3d1f33d4cfc5c345a1a050a0d9195",
+  "version": "2.0.2",
+  "sha256": "8a3f606b8cd5f2b751d2a1983644674e9b4f59f18f415cdebfd178d6a0fe4669",
   "date": "2026-12-25",
   "notes": [
-    "Fixed: \"Python-CFFI error, MemoryError\" while Jarvis was talking. Two lines at the same time could damage his memory.",
-    "Using your PC: when the big Gemini model is slow he moves on to the fast one much sooner.",
-    "Using your PC: moving the mouse while he only looks no longer stops him. Esc always does, also while he types.",
-    "He knows he can control your PC. Say \"show me that it works\" and watch the mouse.",
-    "News and other live questions go to your Claude key when Gemini has reached its limit, about a cent per question. Settings, Brain, to change that or turn it off. The app shows where the answer came from."
+    "Say \"show me where a botnet server is\", \"find a botnet near Germany\" or \"show botnets\". He flies there and shows what the public security lists know. No AI needed.",
+    "He knows that everything on the globe is public data, so he should refuse a lot less."
   ]
 }
