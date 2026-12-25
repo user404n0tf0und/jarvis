@@ -1,8 +1,12 @@
 {
-  "version": "1.7.1",
-  "sha256": "b84ef945f7ce387e86bccc0883c9be219d35f22e1e85e1508eb0d3fe3ea2d541",
-  "date": "2026-12-24",
+  "version": "1.8.0",
+  "sha256": "8cd95c655a2295a4fb5b4f37e18547f192b801cc4a2f803d1e37c789e43e430f",
+  "date": "2026-12-25",
   "notes": [
-    "What is this? Jarvis no longer thinks forever when Gemini is slow: he switches to a faster model after a few seconds, and tells you what is wrong if that fails too"
+    "Much faster answers: Jarvis starts talking after the first words are ready instead of after the whole answer",
+    "Lines he has said before start instantly",
+    "He notices sooner that you stopped talking",
+    "When Groq refuses your connection he tells you and stops wasting time on it",
+    "Open your app works now"
   ]
 }

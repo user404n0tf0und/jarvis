@@ -1,5 +1,13 @@
 # What is new
 
+## 1.8.0, 2026-12-25
+
+- Much faster answers: Jarvis starts talking after the first words are ready instead of after the whole answer
+- Lines he has said before start instantly
+- He notices sooner that you stopped talking
+- When Groq refuses your connection he tells you and stops wasting time on it
+- Open your app works now
+
 ## 1.7.1, 2026-12-24
 
 - What is this? Jarvis no longer thinks forever when Gemini is slow: he switches to a faster model after a few seconds, and tells you what is wrong if that fails too
