@@ -206,6 +206,8 @@ class Job:
     def _may_click(self, x, y):
         """What is under the mouse decides, not what the AI says it is."""
         name = under(x, y)
+        if not name:                # a picture or a game has no buttons to read, so then go by what he says he is doing
+            name = self.text if PAY.search(self.text) or ASK.search(self.text) else ""
         if not name:
             return
         if PAY.search(name):
@@ -397,24 +399,33 @@ def yes(text) -> bool:
     return bool(re.search(r"\b(?:yes|yeah|yep|yup|sure|okay|ok|go ahead|do it|send it|fine|please do|ja)\b", t)) and not re.search(r"\b(?:no|not|don'?t|stop|wait|cancel|nee|niet)\b", t)
 
 
+CLICKABLE = {50000, 50002, 50005, 50007, 50011, 50013, 50019, 50031}
+
+
 def under(x, y) -> str:
-    """The name of the button at this spot, straight from Windows."""
+    """The name of the button at this spot, straight from Windows. Two ways, because either one can miss it."""
     if not IS_WIN:
         return UNDER(x, y) if UNDER else ""
+    import uia
     try:
-        import uia
         a, c = uia._api()
         from ctypes import wintypes
         e = a.ElementFromPoint(wintypes.POINT(int(x), int(y)))
-        for _ in range(3):              # the text inside a button is its own thing, so look at what it sits in too
-            if e is None:
-                return ""
-            if e.CurrentControlType in (50000, 50005, 50011, 50031, 50007) and e.CurrentName:
+        for _ in range(4):              # the text inside a button is its own thing, so look at what it sits in too
+            if not e:
+                break
+            if e.CurrentControlType in CLICKABLE and e.CurrentName:
                 return e.CurrentName.strip()[:120]
             e = a.ControlViewWalker.GetParentElement(e)
     except Exception as err:
-        print("[takeover] can't read that button:", str(err)[:120])
-    return ""
+        print("[takeover] can't read that spot:", str(err)[:120])
+    try:
+        w = windows.front()
+        hit = [t for t in (uia.things(w["hwnd"]) if w else []) if t["name"] and t["kind"] != "field" and t["box"][0] <= x < t["box"][0] + t["box"][2] and t["box"][1] <= y < t["box"][1] + t["box"][3]]
+        return min(hit, key=lambda t: t["box"][2] * t["box"][3])["name"][:120] if hit else ""
+    except Exception as err:
+        print("[takeover] can't read this window:", str(err)[:120])
+        return ""
 
 
 UNDER = None        # tests

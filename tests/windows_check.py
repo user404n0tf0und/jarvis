@@ -115,7 +115,10 @@ def main():
 
     def click():
         r = pc.run({"do": "click", "name": "Save"})
-        time.sleep(.6)
+        for _ in range(40):                 # the first time PowerShell writes a file it takes a while
+            time.sleep(.1)
+            if clicked.exists():
+                break
         return clicked.exists() and "Save" in clicked.read_text(), str(r)
     check("click Save", click)
 
@@ -203,6 +206,18 @@ def main():
         res = [str(x.get("content")) for m in seen[-1]["messages"] if isinstance(m["content"], list) for x in m["content"] if x.get("is_error")]
         return ok and any("No typing in powershell" in x for x in res), str(res)
     check("won't type in a terminal", terminal)
+
+    def ways():
+        x, y, w, h = boxes["Place order"]
+        n = [takeover.under(x + w / 2, y + h / 2) for _ in range(5)]
+        api = uia._api
+        uia._api = lambda: (_ for _ in ()).throw(OSError("test"))
+        real = uia.things
+        uia.things = lambda hwnd: [{"name": k, "kind": "button", "box": b} for k, b in boxes.items()]
+        n.append(takeover.under(x + w / 2, y + h / 2))
+        uia._api, uia.things = api, real
+        return set(n) == {"Place order"}, str(n)
+    check("reads the button under the mouse, also the second way", ways)
 
     def stop(how):
         script[:] = [{"content": [use("wait", 9, duration=8)]}, done("no")]
