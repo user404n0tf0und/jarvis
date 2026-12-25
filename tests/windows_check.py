@@ -32,7 +32,7 @@ FORM = r"""
 Add-Type -AssemblyName System.Windows.Forms
 $f = New-Object System.Windows.Forms.Form; $f.Text = 'Test shop'; $f.Width = 520; $f.Height = 340; $f.StartPosition = 'Manual'; $f.Left = 200; $f.Top = 200
 $o = '%OUT%'; $y = 20
-foreach ($n in 'Save', 'Place order', 'Send message') { $b = New-Object System.Windows.Forms.Button; $b.Text = $n; $b.Left = 20; $b.Top = $y; $b.Width = 160; $b.Add_Click({ Add-Content $o $this.Text }); $f.Controls.Add($b); $y += 40 }
+foreach ($n in 'Save', 'Place order', 'Send message') { $b = New-Object System.Windows.Forms.Button; $b.Text = $n; $b.Left = 20; $b.Top = $y; $b.Width = 160; $b.Add_Click({ [IO.File]::AppendAllText($o, $this.Text + "`n") }); $f.Controls.Add($b); $y += 40 }
 $t = New-Object System.Windows.Forms.TextBox; $t.Left = 220; $t.Top = 20; $t.Width = 200; $t.AccessibleName = 'Your name'; $f.Controls.Add($t)
 $p = New-Object System.Windows.Forms.TextBox; $p.Left = 220; $p.Top = 60; $p.Width = 200; $p.UseSystemPasswordChar = $true; $p.AccessibleName = 'Password'; $f.Controls.Add($p)
 $f.Add_Shown({ $f.Activate() }); [void]$f.ShowDialog()
@@ -115,14 +115,14 @@ def main():
 
     def click():
         r = pc.run({"do": "click", "name": "Save"})
-        for _ in range(40):                 # the first time PowerShell writes a file it takes a while
+        for _ in range(120):
             time.sleep(.1)
             if clicked.exists():
                 break
         P = windows.wintypes.POINT(*inputs.where())
         windows.U.WindowFromPoint.argtypes, windows.U.WindowFromPoint.restype = [windows.wintypes.POINT], windows.ctypes.c_void_p
         at = windows.U.GetAncestor(windows.ctypes.c_void_p(windows.U.WindowFromPoint(P)), 2)
-        return clicked.exists() and "Save" in clicked.read_text(), f"{r}, mouse {inputs.where()}, over {windows._title(at)!r}, in front {(windows.front() or {}).get('title')!r}"
+        return clicked.exists() and "Save" in clicked.read_text(), f"{r}, seen after {(_ + 1) / 10} s, mouse {inputs.where()}, over {windows._title(at)!r}, in front {(windows.front() or {}).get('title')!r}"
     check("click Save", click)
 
     def password():
