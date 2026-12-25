@@ -1,15 +1,12 @@
 {
-  "version": "2.0.0",
-  "sha256": "827041bf402082ef40a224e977d8d532bcdf8aa697f005b56daeea7fc67232c5",
+  "version": "2.0.1",
+  "sha256": "ea68bba2f79b580f16b646be2c9756cea5c3d1f33d4cfc5c345a1a050a0d9195",
   "date": "2026-12-25",
   "notes": [
-    "Control your whole PC by voice: windows, sound, screen, typing, clicking, files and screenshots. All of it works right away, without an AI.",
-    "Say \"use my PC to ...\" and Jarvis does it himself with the mouse and keyboard. A glowing frame shows what he is doing. Esc, moving the mouse or saying stop ends it.",
-    "He remembers what you tell him. You can see and delete everything in Settings.",
-    "Easy questions get a quick answer, hard ones get more thinking time.",
-    "Much faster speech recognition on your own PC for when Groq does not work. It downloads itself once (490 MB).",
-    "The globe answers questions, watches places for you, gives situation reports and has a war room.",
-    "New home screen, and routines you make by just saying them. Look at Protocols, Everything you can say.",
-    "Fixed: the weather panel on the home screen, and flying to the Netherlands on the globe."
+    "Fixed: \"Python-CFFI error, MemoryError\" while Jarvis was talking. Two lines at the same time could damage his memory.",
+    "Using your PC: when the big Gemini model is slow he moves on to the fast one much sooner.",
+    "Using your PC: moving the mouse while he only looks no longer stops him. Esc always does, also while he types.",
+    "He knows he can control your PC. Say \"show me that it works\" and watch the mouse.",
+    "News and other live questions go to your Claude key when Gemini has reached its limit, about a cent per question. Settings, Brain, to change that or turn it off. The app shows where the answer came from."
   ]
 }

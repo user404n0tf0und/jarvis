@@ -1,5 +1,13 @@
 # What is new
 
+## 2.0.1, 2026-12-25
+
+- Fixed: "Python-CFFI error, MemoryError" while Jarvis was talking. Two lines at the same time could damage his memory.
+- Using your PC: when the big Gemini model is slow he moves on to the fast one much sooner.
+- Using your PC: moving the mouse while he only looks no longer stops him. Esc always does, also while he types.
+- He knows he can control your PC. Say "show me that it works" and watch the mouse.
+- News and other live questions go to your Claude key when Gemini has reached its limit, about a cent per question. Settings, Brain, to change that or turn it off. The app shows where the answer came from.
+
 ## 2.0.0, 2026-12-25
 
 - Control your whole PC by voice: windows, sound, screen, typing, clicking, files and screenshots. All of it works right away, without an AI.
