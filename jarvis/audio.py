@@ -1,4 +1,8 @@
-"""Audio ducking: other apps go quieter while Jarvis talks, then come back."""
+"""His voice and his ears: playing a line, recording the microphone, and turning other apps down while he talks.
+
+No sounddevice callbacks and no sd.play() on purpose. Those are not safe when two threads talk at the same time: the memory they share is freed
+under a running stream, and that ended in "Exception ignored from cffi callback ... MemoryError". Here every stream belongs to one thread, from open to close.
+"""
 import atexit
 import os
 import threading
@@ -102,3 +106,71 @@ def _at_exit():
 
 
 atexit.register(_at_exit)
+
+
+# ------------------------------------------------------------------ talking and listening
+_voice = threading.Lock()
+
+
+def play(samples, rate, ev, level=lambda v: None):
+    """One piece of speech. One voice at a time; ev cuts it off in the middle of a word."""
+    import numpy as np
+    import sounddevice as sd
+    x = np.ascontiguousarray(samples, dtype=np.float32).reshape(-1, 1)
+    step = max(1, int(rate * .05))
+    while not _voice.acquire(timeout=.1):
+        if ev.is_set():
+            return
+    try:
+        if ev.is_set():
+            return
+        st = sd.OutputStream(samplerate=rate, channels=1, dtype="float32")
+        try:
+            st.start()
+            for i in range(0, len(x), step):
+                if ev.is_set():
+                    break
+                seg = x[i:i + step]
+                level(float(np.sqrt(np.mean(seg * seg))))
+                st.write(seg)
+            st.abort() if ev.is_set() else st.stop()        # stop() waits until the last bit is out
+        finally:
+            st.close()
+    finally:
+        _voice.release()
+
+
+class Recorder:
+    """The microphone, read by its own thread. on_block(samples) gets 50 ms of sound at a time."""
+
+    def __init__(self, device, on_block, on_error=lambda e: None, rate=16000):
+        import sounddevice as sd
+        self.st, self.on_block, self.on_error, self.off = sd.InputStream(samplerate=rate, channels=1, dtype="float32", blocksize=800, device=device), on_block, on_error, threading.Event()
+        try:
+            self.st.start()
+        except Exception:
+            self.st.close()
+            raise
+        self.t = threading.Thread(target=self._run, daemon=True)
+        self.t.start()
+
+    def _run(self):
+        try:
+            while not self.off.is_set():
+                x, _ = self.st.read(800)
+                if not self.off.is_set():
+                    self.on_block(x[:, 0].copy())
+        except Exception as e:
+            if not self.off.is_set():
+                self.on_error(e)
+        finally:
+            try:
+                self.st.close()
+            except Exception:
+                pass
+
+    def close(self):
+        """Safe from any thread, the recording one included."""
+        self.off.set()
+        if threading.current_thread() is not self.t:
+            self.t.join(1.0)

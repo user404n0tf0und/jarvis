@@ -71,6 +71,9 @@ def _said(raw, rx):
     return m.group(1).strip().rstrip(".").strip() if m else ""
 
 
+PROVE = r"(?:(?:show|prove)(?: me)?(?: that)? (?:it|you|that|this) (?:still )?(?:works?|can)|show me|prove it|(?:test|see|check) if (?:you|it|that) (?:still )?works?|do a (?:quick )?test)"
+
+
 def wheel(t: str, raw: str = ""):
     """'Take over and ...': he does it himself, with his own eyes and hands. Goes before everything else."""
     t = re.sub(r"^(?:please |(?:can|could|would) you (?:please )?|jarvis |just )+|(?: please| for me| right now| now)+$", "", t).strip()
@@ -80,6 +83,11 @@ def wheel(t: str, raw: str = ""):
         import takeover
         if takeover.busy():
             return a("hands_off")
+    if full(rf"(?:(?:show|prove to)(?: me)?(?: that)? (?:it|you) (?:still )?(?:works?|can control my (?:pc|computer|mouse))|(?:control|move) my (?:pc|computer|mouse)|(?:(?:you have|you ve got|do you have) (?:full )?(?:access|control) (?:to|over|of) my (?:pc|computer|mouse)|(?:can|could|do) you (?:really )?(?:control|use|move) my (?:pc|computer|mouse))(?: (?:please |so |then |and )*{PROVE})?|"
+            rf"(?:take over|take control|use my (?:pc|computer|mouse))(?: and| to)? {PROVE}|move (?:my|the) mouse(?: (?:a|round|around|about|little|bit|for me))*|wiggle (?:my|the) mouse)"):
+        return a("demo")
+    if full(r"(?:take over|take control|use my (?:pc|computer|mouse))(?: and| to)? close (?:the|your|your own) (?:jarvis )?app"):
+        return {"type": "app", "do": "hide"}
     m = full(r"(?:take over|take control|use my (?:pc|computer|mouse|screen)|use the (?:pc|computer)|do it (?:yourself|for me)|drive)(?: (?:and|to|then))? (.{4,})")
     if m:
         return a("use_pc", task=_said(raw, r"(?:take over|take control|use (?:my|the) \w+|do it (?:yourself|for me)|drive)[,:]?(?: (?:and|to|then))?[,:]? (.+)$") or m.group(1))
@@ -701,6 +709,9 @@ def _run(do, a, ctx):
     if do == "see":
         import vision
         return vision.screen(a.get("q", ""), ctx)
+    if do == "demo":
+        import takeover
+        return takeover.demo()
     if do == "use_pc":
         import takeover
         return takeover.start(a.get("task", ""), ctx)

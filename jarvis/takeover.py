@@ -1,9 +1,11 @@
 """Jarvis uses the PC himself: he looks at the screen, moves the mouse, types, and looks again, until the job is done.
 
-You see him do it (overlay.py) and you stop him with Esc, by moving the mouse, or by saying stop.
+You see him do it (overlay.py) and you stop him with Esc, by grabbing the mouse while he acts, or by saying stop.
+While he only looks and thinks the mouse is yours: that never ends the job.
 What he never does is decided here, in code, and not by the AI: no passwords, no paying, no terminals. Sending, posting and deleting ask you first.
 """
 import json
+import math
 import queue
 import re
 import sys
@@ -36,7 +38,7 @@ TOOLS = [{"type": "computer_toolset_20260801"},
           "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
          {"name": "ask_user", "description": "Ask the user something out loud and wait for his spoken answer. Needed before sending, posting, deleting, or when you miss information.",
           "input_schema": {"type": "object", "properties": {"question": {"type": "string"}}, "required": ["question"]}}]
-_job, _lock = None, threading.RLock()
+_job, _lock, _demo = None, threading.RLock(), threading.Event()
 
 
 class Stopped(Exception):
@@ -99,11 +101,46 @@ def start(task: str, ctx=None, small=False):
     return None if small else "I have the wheel."
 
 
+def demo():
+    """'Show me that it works': the frame, the ring and one round with the mouse. No AI, no pictures, no clicks."""
+    import appapi
+    if not appapi.conf()["pc_use"]:
+        return "Using your PC myself is turned off. You can turn it on in Settings."
+    if appapi._game:
+        return "Not during a game. I'd get you killed."
+    if _job:
+        return "I'm already busy with your PC."
+    if _demo.is_set():
+        return None
+    _demo.set()
+
+    def go():
+        try:
+            with inputs.pixels():
+                x0, y0 = inputs.where()
+                box = windows.screen_of()
+                cx, cy, r = box[0] + box[2] / 2, box[1] + box[3] / 2, min(box[2], box[3]) * .22
+                overlay.show(box, "One round with the mouse, to show you it works")
+                for i in range(25):
+                    a = math.tau * i / 24 - math.pi / 2
+                    inputs.move(cx + r * math.cos(a), cy + r * math.sin(a), .5 if not i else .1)
+                    if i and (inputs.U and inputs.U.GetAsyncKeyState(0x1B) & 0x8000):
+                        break
+                inputs.move(x0, y0, .4)
+        except Exception as e:
+            print("[takeover] demo:", type(e).__name__, str(e)[:200])
+        finally:
+            overlay.hide()
+            _demo.clear()
+    threading.Thread(target=go, daemon=True).start()
+    return "Watch the mouse. That's me."
+
+
 class Job:
     def __init__(self, task, ctx, small):
         self.task, self.ctx, self.small, self.ev, self.why = task, ctx, small, threading.Event(), ""
         self.text, self.n, self.asking, self.answers, self.okayed, self.box, self.k = "Looking at the screen", 0, False, queue.Queue(), set(), (0, 0, 1920, 1080), 1.0
-        self.t0 = time.time()
+        self.t0, self.acting, self.hand = time.time(), False, 0.0        # hand: when you last moved the mouse yourself
 
     # ---- what you see
     def say(self, text):
@@ -129,14 +166,20 @@ class Job:
             self.check()
 
     def _guard(self):
-        """Your hand always wins: Esc, or a mouse that moves without him."""
+        """Your hand always wins: Esc, or a mouse that moves without him while he is doing something."""
         inputs.own["at"], off = inputs.where(), 0
         while not self.ev.is_set() and _job is self:
             time.sleep(.03)
             if self.asking:
                 inputs.own["at"] = inputs.where()       # you may use the mouse while he waits for you
                 continue
-            if inputs.U.GetAsyncKeyState(0x1B) & 0x8000 and time.time() - inputs.own["key"] > .3:
+            if not self.acting and not (inputs.U.GetAsyncKeyState(0x1B) & 0x8000):
+                a, b = inputs.where(), inputs.own["at"]
+                if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 3:
+                    self.hand = time.time()
+                inputs.own["at"], off = a, 0
+                continue
+            if inputs.U.GetAsyncKeyState(0x1B) & 0x8000 and time.time() - inputs.own["esc"] > .3:
                 return stop("You pressed escape, so I stopped.")
             a, b = inputs.where(), inputs.own["at"]
             off = off + 1 if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 70 else 0
@@ -170,6 +213,14 @@ class Job:
         self.ctx.history += [{"role": "user", "content": f"(use my PC) {self.task}"}, {"role": "assistant", "content": end or "Done."}]
         if end and not (self.small and self.n <= 2 and not self.ev.is_set()):
             self.ctx.say(end)
+
+    def _my_turn(self):
+        """You are still moving the mouse? Then he waits a moment, and gives up when you keep it."""
+        end = time.time() + 8
+        while time.time() - self.hand < .5:
+            if time.time() > end:
+                raise Stopped("You're using the mouse yourself, so I stopped.")
+            self.nap(.1)
 
     def look(self):
         self.check()
@@ -228,8 +279,19 @@ class Job:
                 raise Refused("That is a password field. Let the user fill it in.")
 
     def act(self, do, a):
-        """One action. Returns a short note for the AI. Names follow Claude's computer tools."""
+        """One action. Returns a short note for the AI."""
         self.check()
+        if do in ("wait", "cursor_position", "open", "ask_user"):
+            return self._act(do, a)
+        self._my_turn()
+        self.acting = True
+        try:
+            return self._act(do, a)
+        finally:
+            self.acting = False
+
+    def _act(self, do, a):
+        """Names follow Claude's computer tools."""
         c = a.get("coordinate")
         if do in ("left_click", "right_click", "middle_click", "double_click", "triple_click"):
             if c:
@@ -362,7 +424,7 @@ class Job:
         while self.n < (3 if self.small else 25):
             self.n += 1
             im = self.look()
-            raw = g.glance(vision.jpg(im), ask + f"\nTask: {self.task}\nDone so far: " + ("; ".join(done[-12:]) or "nothing yet"), 25)
+            raw = g.glance(vision.jpg(im), ask + f"\nTask: {self.task}\nDone so far: " + ("; ".join(done[-12:]) or "nothing yet"), 9)
             self.check()
             try:
                 p = json.loads(re.search(r"\{.*\}", raw, re.S).group(0))

@@ -12,6 +12,20 @@ from pathlib import Path
 import httpx
 
 BASE = Path(__file__).resolve().parent.parent
+resting = {}                  # "search" or a model name -> not before this time
+
+
+def rest(what, status=0, text=""):
+    """Out of quota or too slow: leave it alone for a while instead of making you wait again. A day limit rests longer."""
+    s = 3600 if status == 429 and re.search(r"per ?day|daily", text, re.I) else 120 if status == 429 else 300
+    resting[what] = time.time() + s
+    print(f"[gemini] {what} rests for {s // 60} min")
+
+
+def rests(what) -> bool:
+    return resting.get(what, 0) > time.time()
+
+
 API = "https://generativelanguage.googleapis.com/v1beta"
 COUNT_FILE = BASE / "logs" / "gemini_usage.json"
 
@@ -150,6 +164,8 @@ class Gemini:
             body["generationConfig"].pop("thinkingConfig", None)  # model without thinking support
             r = self.http.post(self._post(body), headers=self._h(), json=body)
         if r.status_code >= 400:
+            if search and r.status_code in (429, 503):
+                rest("search", r.status_code, r.text)
             self._err(r)
         data = r.json()
         self._counted(data)
@@ -209,18 +225,21 @@ class Gemini:
         self.pick_model()
         part = [{"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpg).decode()}}, {"text": prompt}]
         last = None
-        for model in dict.fromkeys(m for m in (self.model, self.lite) if m):
-            t = time.time()
+        two = list(dict.fromkeys(m for m in (self.model, self.lite) if m))
+        for model in [m for m in two if not rests(m)] or two[-1:]:
+            t, slow = time.time(), max(wait, 20.0) if model == two[-1] else wait        # after the last one there is nothing left, so give it time
             for think in ({"thinkingLevel": "low"}, None):
                 conf = {"temperature": 0.3, "maxOutputTokens": 2000, "responseMimeType": "application/json"}
                 if think:
                     conf["thinkingConfig"] = think
                 try:
-                    r = self.http.post(f"{API}/models/{model}:generateContent", headers=self._h(), timeout=httpx.Timeout(wait, connect=5.0),
+                    r = self.http.post(f"{API}/models/{model}:generateContent", headers=self._h(), timeout=httpx.Timeout(slow, connect=5.0),
                                        json={"contents": [{"role": "user", "parts": part}], "generationConfig": conf})
                     if r.status_code == 400 and think and "thinking" in r.text.lower():
                         continue            # this model doesn't know that setting
                     if r.status_code >= 400:
+                        if r.status_code in (429, 503):
+                            rest(model, r.status_code, r.text)
                         raise RuntimeError(f"HTTP {r.status_code}: {r.text[:120]}")
                     self._counted(r.json())
                     text = self._parse(r.json())[0].strip()
@@ -230,6 +249,8 @@ class Gemini:
                     return text
                 except Exception as e:
                     last = e
+                    if isinstance(e, httpx.TimeoutException):
+                        rest(model)
                     print(f"[gemini] {model} gave up after {time.time() - t:.1f} s: {str(e)[:140]}")
                     break
         raise last

@@ -223,11 +223,6 @@ class Assistant:
         self.cancel.set()
         self.cancel = threading.Event()
         self.gen += 1
-        if sd is not None:
-            try:
-                sd.stop()
-            except Exception:
-                pass
 
     def _start_listening(self, auto=False):
         if sd is None:
@@ -246,8 +241,9 @@ class Assistant:
             limit = wcfg.get("auto_stop_silence_sec", 0.8)
         give_up = wcfg.get("no_speech_timeout_sec", 6) if auto else 0
 
-        def cb(indata, frames, tinfo, status):
-            x = indata[:, 0].copy()
+        gen = self.gen
+
+        def block(x):
             self.rec.append(x)
             rms = float(np.sqrt(np.mean(x * x))) if len(x) else 0.0
             self.hub.emit({"type": "level", "v": rms})
@@ -258,18 +254,28 @@ class Assistant:
                     or (give_up and not self.heard and now - self.rec_t0 > give_up)) \
                     and not self._stopping:
                 self._stopping = True
-                threading.Thread(target=self.toggle, daemon=True).start()
+                threading.Thread(target=self._auto_stop, args=(gen,), daemon=True).start()
+
+        def broke(e):
+            print("[nova] microphone:", str(e)[:200])
+            time.sleep(.3)
+            self._auto_stop(gen)
 
         try:
             dev = self._resolve_input()
             self.input_name = self._device_name(dev)
-            self.in_stream = sd.InputStream(samplerate=16000, channels=1, dtype="float32",
-                                            blocksize=800, callback=cb, device=dev)
-            self.in_stream.start()
+            self._close_stream()
+            self.in_stream = audio.Recorder(dev, block, broke)
         except Exception as e:
             self.notice(f"Can't open the microphone: {e}")
             return
         self.set_state("listening")
+
+    def _auto_stop(self, gen):
+        """You stopped talking. Not a toggle: when you were just faster with the key, that would start a new recording."""
+        with self.lock:
+            if self.state == "listening" and gen == self.gen:
+                self._stop_listening()
 
     def _resolve_input(self):
         """Index of the microphone to use, or None for the Windows default.
@@ -314,11 +320,7 @@ class Assistant:
     def _close_stream(self):
         s, self.in_stream = self.in_stream, None
         if s is not None:
-            try:
-                s.stop()
-                s.close()
-            except Exception:
-                pass
+            s.close()
 
     def _abort_listening(self):
         self._close_stream()
@@ -913,7 +915,10 @@ class Assistant:
                     self.set_state("speaking", gen)
                     first = False
                     print(f"[voice] first sound {time.time() - (t0 or time.time()):.1f} s after the answer")
-                self._play(item[0], item[1], ev)
+                try:
+                    self._play(item[0], item[1], ev)
+                except Exception as e:          # no speakers, or they just got unplugged: skip the line, don't get stuck
+                    print("[voice] can't play:", type(e).__name__, str(e)[:200])
 
         ts = threading.Thread(target=synth_worker, daemon=True)
         tp = threading.Thread(target=play_worker, daemon=True)
@@ -927,20 +932,8 @@ class Assistant:
             tp.join()
 
     def _play(self, samples, sr, ev):
-        if sd is None:
-            return
-        sd.play(samples, sr)
-        win = max(1, int(sr * 0.05))
-        t0, i, n = time.time(), 0, len(samples)
-        while i < n and not ev.is_set():
-            seg = samples[i:i + win]
-            self.hub.emit({"type": "level", "v": float(np.sqrt(np.mean(seg * seg))) if len(seg) else 0.0})
-            i += win
-            time.sleep(max(0.0, t0 + i / sr - time.time()))
-        if ev.is_set():
-            sd.stop()
-        else:
-            sd.wait()
+        if sd is not None:
+            audio.play(samples, sr, ev, lambda v: self.hub.emit({"type": "level", "v": v}))
 
 
 # ---- app wiring ---------------------------------------------------------------

@@ -247,9 +247,10 @@ def main():
     check("reads the button under the mouse, also the second way", ways)
 
     def stop(how):
-        script[:] = [{"content": [use("wait", 9, duration=8)]}, done("no")]
-        takeover.start("wait", A)
-        time.sleep(1.5)
+        windows.focus(windows.find("notepad"))
+        script[:] = [{"content": [use("type", 9, text="he is typing " * 90)]}, done("no")]
+        takeover.start("type a long story", A)
+        time.sleep(2.5)
         t = time.time()
         if how == "esc":
             windows.U.keybd_event(0x1B, 0, 0, 0)
@@ -263,7 +264,45 @@ def main():
         ok = wait(4)
         return ok and time.time() - t < 3, f"{time.time() - t:.1f} s, {said[-1]!r}"
     check("Esc stops him", lambda: stop("esc"))
-    check("your mouse stops him", lambda: stop("mouse"))
+    check("grabbing the mouse while he works stops him", lambda: stop("mouse"))
+
+    def patient():
+        """Moving the mouse while he only looks doesn't end the job. That went wrong in 2.0.0."""
+        script[:] = [{"content": [use("wait", 9, duration=2)]}, done("Finished.")]
+        takeover.start("wait", A)
+        time.sleep(1.0)
+        for i in range(12):
+            x, y = inputs.where()
+            windows.U.SetCursorPos(x + (25 if i % 2 else -25), y + 10)
+            time.sleep(.02)
+        return wait(8) and said[-1:] == ["Finished."], str(said[-1:])
+    check("moving the mouse while he looks is fine", patient)
+
+    def show_me():
+        at0, seen_ = inputs.where(), set()
+        r = takeover.demo()
+        for _ in range(60):
+            seen_.add(inputs.where())
+            time.sleep(.08)
+        return r and len(seen_) > 20 and abs(inputs.where()[0] - at0[0]) < 5, f"{r} {len(seen_)} places, back at {inputs.where()} from {at0}"
+    check("shows that it works", show_me)
+
+    def leak():
+        import psutil
+        me, g = psutil.Process(), lambda: windows.ctypes.windll.user32.GetGuiResources(windows.ctypes.c_void_p(-1), 0)
+        rows = []
+        for i in range(6):
+            overlay.show(windows.screen_of(), f"Round {i}")
+            for _ in range(12):
+                vision.jpg(vision.grab()[0])
+                overlay.click()
+                overlay.show(windows.screen_of(), f"Round {i} {time.time()}")
+                time.sleep(.15)
+            overlay.hide()
+            time.sleep(.6)
+            rows.append((me.memory_info().private >> 20, g()))
+        return rows[-1][0] - rows[1][0] < 30 and rows[-1][1] - rows[1][1] < 20, f"MB and handles per round: {rows}"
+    check("no memory leak while he uses the PC", leak)
 
     def hidden():
         overlay.hide()

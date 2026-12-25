@@ -7,7 +7,7 @@ from ctypes import wintypes
 U = ctypes.windll.user32 if hasattr(ctypes, "windll") else None
 LOG = None                    # tests put a list here: then nothing is really pressed
 _lock = threading.RLock()
-own = {"key": 0.0, "at": None}          # when we pressed something and where we put the mouse, so a real hand can be told apart
+own = {"key": 0.0, "esc": 0.0, "at": None}          # when we pressed something and where we put the mouse, so a real hand can be told apart
 
 VK = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B, "enter": 0x0D, "esc": 0x1B, "tab": 0x09, "space": 0x20, "backspace": 0x08, "delete": 0x2E,
       "insert": 0x2D, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
@@ -75,6 +75,8 @@ def press(combo, times=1, hold=0.0):
     with _lock:
         for _ in range(max(1, min(100, int(times)))):
             own["key"] = time.time()
+            if "esc" in keys:
+                own["esc"] = time.time() + max(0, hold)
             _send(*[_k(VK[k], U.MapVirtualKeyW(VK[k], 0), 1 if k in FAR else 0) for k in keys])
             time.sleep(max(.02, min(10, hold)))
             _send(*[_k(VK[k], U.MapVirtualKeyW(VK[k], 0), (1 if k in FAR else 0) | 2) for k in reversed(keys)])
