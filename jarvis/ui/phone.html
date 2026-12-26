@@ -51,20 +51,25 @@
   </div>
   <div class="tip">Tip: tap the 🎤 on your keyboard to dictate.</div>
 <script>
+const REMOTE = /*REMOTE*/null;      // filled in by remote.py: on your own domain the login does what the PIN does at home
 const k = new URLSearchParams(location.search).get("k") || localStorage.getItem("jk") || "";
 if (k) localStorage.setItem("jk", k);
 const $ = id => document.getElementById(id);
 async function send(text) {
   if (!text.trim()) return;
   $("you").textContent = text; $("reply").textContent = "…";
-  try { await fetch(`/cmd?k=${encodeURIComponent(k)}&text=${encodeURIComponent(text)}`, { method: "POST" }); } catch (e) { $("reply").textContent = "No connection to your PC."; }
+  try {
+    const r = REMOTE ? await fetch("/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) })
+      : await fetch(`/cmd?k=${encodeURIComponent(k)}&text=${encodeURIComponent(text)}`, { method: "POST" });
+    if (!r.ok) $("reply").textContent = REMOTE ? "Log in again: reload this page." : "Wrong PIN.";
+  } catch (e) { $("reply").textContent = "No connection to your PC."; }
 }
 $("f").onsubmit = e => { e.preventDefault(); send($("q").value); $("q").value = ""; $("q").blur(); };
 document.querySelectorAll(".grid button").forEach(b => b.onclick = () => send(b.dataset.c));
 async function poll() {
   try {
     const r = await fetch(`/status?k=${encodeURIComponent(k)}`, { cache: "no-store" });
-    if (r.status === 403) { $("state").textContent = "WRONG PIN"; }
+    if (r.status === 403) { $("state").textContent = REMOTE ? "LOG IN AGAIN" : "WRONG PIN"; }
     else { const d = await r.json();
       $("state").textContent = (d.state || "?").toUpperCase(); $("orb").className = "orb" + (d.state === "off" ? " off" : d.state === "idle" ? "" : " busy");
       if (d.reply) $("reply").textContent = d.reply; if (d.user) $("you").textContent = d.user; }
@@ -72,6 +77,10 @@ async function poll() {
   setTimeout(poll, 1200);
 }
 poll();
+if (REMOTE?.id) {                    // a tap on the widget
+  history.replaceState(null, "", "/"); // so a reload doesn't send it again
+  if (REMOTE.now) send(REMOTE.text); else { $("q").value = REMOTE.text; document.querySelector(".tip").textContent = "Press ▶ to send it."; }
+}
 </script>
 </body>
 </html>

@@ -50,6 +50,8 @@ $env:PYTHONUTF8 = '1'; $pc = @(& "$dir\venv\Scripts\python.exe" "$dir\tests\wind
 Check 'PC control works' ($pc[-1] -eq 'All PC checks passed.')
 $pc = @(& "$dir\venv\Scripts\python.exe" "$dir\tests\test_phrases.py" 2>&1 | ForEach-Object { "$_" }); $pc | Select-Object -Last 5
 Check 'every phrase in the list works' ($LASTEXITCODE -eq 0)
+$pc = @(& "$dir\venv\Scripts\python.exe" "$dir\tests\test_remote.py" 2>&1 | ForEach-Object { "$_" }); $pc | Select-Object -Last 5
+Check 'remote access only lets you in' ($LASTEXITCODE -eq 0)
 Remove-Item "$dir\tests" -Recurse -Force; Move-Item "$dir\app.json.keep" "$dir\app.json" -Force; Get-Process notepad -ErrorAction SilentlyContinue | Stop-Process -Force
 
 '== start the app'

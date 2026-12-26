@@ -56,6 +56,7 @@ Good to know: the widget texts are partly Dutch, and the weather widget uses Bui
 | Spotify, smarter answers, DDoS lines on the globe | [API-KEYS.md](API-KEYS.md) |
 | LSC Smart Connect and other Tuya lamps | [API-KEYS.md, part Lamps](API-KEYS.md#lamps-lsc-smart-connect--tuya) |
 | Control JARVIS through Discord | run **Discord-Bot.bat** |
+| Use JARVIS on your phone, anywhere, on your own domain | [REMOTE.md](REMOTE.md) |
 | Let Claude build projects with your Claude plan | run **Claude-Code.bat** |
 
 ## Updating

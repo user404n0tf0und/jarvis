@@ -239,3 +239,5 @@ def start(assistant, last, port, cfg):
     srv = ThreadingHTTPServer(("127.0.0.1", port), Control)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     start_phone(cfg)
+    import remote
+    remote.start()
