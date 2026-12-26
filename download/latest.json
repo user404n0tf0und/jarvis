@@ -1,9 +1,9 @@
 {
-  "version": "2.0.2",
-  "sha256": "8a3f606b8cd5f2b751d2a1983644674e9b4f59f18f415cdebfd178d6a0fe4669",
-  "date": "2026-12-25",
+  "version": "2.0.3",
+  "sha256": "36845bb7c6a9c056d076a70f2be841c3cca313a58a15b26b4df6d6fc62f79e68",
+  "date": "2026-12-26",
   "notes": [
-    "Say \"show me where a botnet server is\", \"find a botnet near Germany\" or \"show botnets\". He flies there and shows what the public security lists know. No AI needed.",
-    "He knows that everything on the globe is public data, so he should refuse a lot less."
+    "New, if you want it: use Jarvis on your phone from anywhere, on your own domain with a login in front. Run Remote-Access.bat, the steps are in docs/REMOTE.md. It is off until you set it up.",
+    "One-tap links for a phone widget or shortcut: pause, next song, lights, mute Discord and more."
   ]
 }

@@ -1,5 +1,10 @@
 # What is new
 
+## 2.0.3, 2026-12-26
+
+- New, if you want it: use Jarvis on your phone from anywhere, on your own domain with a login in front. Run Remote-Access.bat, the steps are in docs/REMOTE.md. It is off until you set it up.
+- One-tap links for a phone widget or shortcut: pause, next song, lights, mute Discord and more.
+
 ## 2.0.2, 2026-12-25
 
 - Say "show me where a botnet server is", "find a botnet near Germany" or "show botnets". He flies there and shows what the public security lists know. No AI needed.
